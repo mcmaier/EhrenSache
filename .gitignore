@@ -34,3 +34,6 @@ private/.update-tmp/
 
 # Klickdurchgang (tests/browser): Abhaengigkeiten nur lokal
 tests/browser/node_modules/
+
+# Diagramme von Archify: nur lokal
+.archify/
