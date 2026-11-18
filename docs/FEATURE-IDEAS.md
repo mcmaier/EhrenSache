@@ -64,6 +64,7 @@ durchschlägt.
 | [FI-24](#fi-24--freigaben-in-der-check-in-app) | Freigaben in der Check-in-App (Anträge außerhalb des Zeitfensters) — **umgesetzt, unveröffentlicht** | mittel | M | — |
 | [FI-25](#fi-25--docker-als-zweiter-auslieferungsweg) | Docker als zweiter Auslieferungsweg | niedrig² | S/M | — |
 | [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin | mittel | M | FI-1, FI-6 für die Wirkung |
+| [FI-27](#fi-27--begleit-plugin-für-wordpress) | Begleit-Plugin für WordPress (Termine auf der Vereinsseite) | mittel | S/M | — |
 
 ¹ hoch in Kombination mit [FI-1](#fi-1--terminzusage-im-vorfeld), für sich allein mittel.
 ² für Vereine; als Entwicklungs- und Testumgebung mittel. Aufwand S für die Compose-Variante,
@@ -87,6 +88,11 @@ in einem eigenen Abschnitt F.
 FI-26 kam am 2026-10-06 als Wunsch dazu: Abstimmung über mehrere Termine oder Zeitfenster,
 aus der ein Termin samt Zusagen entsteht. Sie überschneidet sich mit
 [FI-20](#fi-20--einfache-umfragen), ist aber enger gefasst und steht deshalb unter A.
+
+FI-27 kam am 2026-11-18 aus der Frage auf, ob EhrenSache als WordPress-Plugin laufen könnte.
+Aufgenommen ist nur die schmale Variante — ein Begleit-Plugin neben der eigenständigen
+Installation. Sie steht wie FI-25 unter F, weil sie EhrenSache nach außen anbindet, statt eine
+Funktion hinzuzufügen.
 
 FI-16 bis FI-22 kamen am 2026-09-16 aus einem getrennt geführten Ideen-Backlog dazu, teils aus
 einem Vergleich mit `konzertmeister.app`. Aus demselben Abgleich stammen die Ergänzungen an
@@ -1174,6 +1180,61 @@ Projekt kennt.
   Hintergrunddienste, keine Worker, kein Composer, nur weil der Container es könnte.
 - Fällt die Entscheidung gegen Docker, gehört sie mit Begründung in die Liste der verworfenen
   Wege in `project_history.md`, nicht nur hierher.
+
+### FI-27 · Begleit-Plugin für WordPress
+**Nutzen:** mittel · **Aufwand:** S (nur Links und Feed) / M (mit öffentlichem Endpunkt)
+
+Ein kleines WordPress-Plugin, das die Vereinsseite mit einer **bestehenden, eigenständigen**
+EhrenSache-Installation verbindet. EhrenSache selbst bleibt, wo es ist; das Plugin liest nur und
+verlinkt.
+
+**Umfang:**
+- Shortcode bzw. Block „Nächste Termine“ — Titel, Datum, Uhrzeit, Ort der kommenden Termine.
+- Knopf bzw. Link zum Dashboard und zur Check-in-App.
+- Einstellungsseite im WordPress-Backend: Adresse der Installation, Anzahl der Termine,
+  Zwischenspeicher (Transient, etwa 15 Minuten), damit nicht jeder Seitenaufruf die API trifft.
+
+**Warum interessant:** Sehr viele Vereine haben bereits eine WordPress-Seite. Termine stehen
+damit dort, wo Außenstehende und Mitglieder ohnehin nachsehen, ohne doppelte Pflege. Das Plugin
+wäre zugleich ein Vertriebsweg — im Plugin-Verzeichnis findet man EhrenSache, ohne es zu suchen.
+
+**Bewusst nicht: EhrenSache als WordPress-Plugin portieren.** Am 2026-11-18 geprüft und
+verworfen. Router, Authentifizierung, Datenbankzugriff, Migrationskette und Updater müssten auf
+die WordPress-Mechanismen umgebaut werden; die CSP (`script-src 'self'`, OI-17) ließe sich in der
+WordPress-Oberfläche nicht halten; Mitglieder-, Anwesenheits- und Arbeitszeitdaten lägen in einer
+Datenbank, auf die jedes andere Plugin vollen Zugriff hat. Dazu käme eine zweite Codebasis neben
+der eigenständigen Installation — dasselbe Muster wie die verworfene zweite PWA. Ebenfalls
+zurückgestellt: Anmeldung über WordPress (SSO), siehe OAuth/SSO in `project_history.md`.
+
+**Was schon passt:**
+- Der Kalender-Feed ([FI-8](#fi-8--kalender-abo-ics-feed), 1.23.0) liefert Termine als ICS.
+- Die API ist JSON über einen Einstiegspunkt; ein Plugin braucht keine Bibliothek, nur
+  `wp_remote_get()`.
+
+**Was zu bauen wäre:**
+1. **Datenquelle für öffentliche Termine.** Der FI-8-Feed ist **persönlich**: eigenes Token, Termine
+   der eigenen Gruppen, eigene Rückmeldung im Titel. Ein solches Token in ein WordPress-Plugin zu
+   legen, würde die Sicht eines Mitglieds veröffentlichen. Nötig ist deshalb eine eigene, schmale
+   Lesequelle — etwa ein Feed nur für Terminarten bzw. Termine, die ausdrücklich als öffentlich
+   markiert sind. Das ist die eigentliche Designarbeit und macht aus S ein M (Schemafeld,
+   Einstellung, neue Ressource samt Eintrag in `demo_mode.php`, `API.md`, vermutlich ein Schalter
+   in `FEATURES`, standardmäßig aus).
+2. **Das Plugin selbst:** eine PHP-Datei plus Block-Registrierung, getrennt vom Hauptpaket
+   (eigenes Repository oder eigener Ordner mit `export-ignore`), mit eigenem Release-Takt.
+3. **Ausgabe maskieren** auf WordPress-Seite (`esc_html()`), auch wenn die Daten aus der eigenen
+   API kommen.
+
+**Vorher zu klären:**
+- **Welche Termine sind öffentlich?** Opt-in je Terminart oder je Termin, nie „alle“. Interne
+  Termine (Vorstandssitzung, Probe einer Jugendgruppe mit Ort) dürfen nicht auf der Webseite
+  landen, nur weil das Plugin installiert ist. Datenschutzfolgen in `DATENSCHUTZ.md` nachziehen.
+- **Keine Einbettung per iframe.** `X-Frame-Options: DENY` und `frame-ancestors 'none'` bleiben;
+  das Plugin verlinkt, es bettet das Dashboard nicht ein.
+- **Lizenz im Plugin-Verzeichnis:** ob AGPL-3.0 zusammen mit der kommerziellen Lizenz dort
+  angenommen wird, ist ungeprüft. Ein schlanker Begleiter könnte auch einzeln unter GPL stehen,
+  da er keinen EhrenSache-Code enthält.
+- **Gibt es Nachfrage?** Ohne Anfragen von Vereinen genügt vorerst die Abo-URL aus FI-8, die
+  sich mit vorhandenen ICS-Plugins für WordPress anzeigen lässt — mit dem Vorbehalt aus Punkt 1.
 
 ---
 
