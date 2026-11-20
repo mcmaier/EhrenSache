@@ -46,7 +46,7 @@ durchschlägt.
 | [FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push) | Benachrichtigungskanal (E-Mail, Web-Push) | hoch | M | — |
 | [FI-7](#fi-7--terminserien-für-wiederkehrende-proben) | Terminserien für wiederkehrende Proben — **umgesetzt in 1.11.0** | hoch | M | — |
 | [FI-8](#fi-8--kalender-abo-ics-feed) | Kalender-Abo (ICS-Feed) — **umgesetzt auf `feat/fi-8-ics-abo`, unveröffentlicht** | mittel | S | — |
-| [FI-9](#fi-9--dienst--und-schichtplanung-für-veranstaltungen) | Dienst- und Schichtplanung für Veranstaltungen | mittel | L | FI-1 |
+| [FI-9](#fi-9--dienst--und-schichtplanung-für-veranstaltungen) | Dienst- und Schichtplanung für Veranstaltungen — **erstes Bedarfssignal 2026-11-20** | mittel | L | FI-1 (erfüllt), FI-6 für die Wirkung |
 | [FI-10](#fi-10--jubiläen-und-ehrungen-automatisch-ermitteln) | Jubiläen und Ehrungen automatisch ermitteln | mittel | S | — |
 | [FI-11](#fi-11--mehrsprachigkeit-der-oberfläche) | Mehrsprachigkeit der Oberfläche | niedrig | L | — |
 | [FI-12](#fi-12--material--und-instrumentenausleihe) | Material- und Instrumentenausleihe | niedrig | L | — |
@@ -860,7 +860,8 @@ eigentlichen Bedarf.
 ---
 
 ### FI-9 · Dienst- und Schichtplanung für Veranstaltungen
-**Nutzen:** mittel · **Aufwand:** L — **setzt FI-1 voraus**
+**Nutzen:** mittel · **Aufwand:** L — **setzt FI-1 voraus (seit 1.7.0 erfüllt), wirkt erst mit
+[FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push)**
 
 Für Feste: Schichten mit Aufgabe, Zeitfenster und Sollbesetzung („Ausschank Samstag 18–21 Uhr,
 3 Personen"), in die sich Mitglieder eintragen. Die geleistete Schicht führt direkt in die
@@ -877,6 +878,41 @@ Tätigkeitsarten wäre der Kreis geschlossen: Planung, Erfassung und Nachweis in
 Zusage (FI-1) steht — eine Schichtzuteilung ist deren Spezialfall. Vorher lohnt die Frage, ob
 es die Bedarfslage überhaupt gibt: Ein Verein mit zwei Festen im Jahr plant die auf einem Zettel
 und wird das weiter tun.
+
+**Stand 2026-11-20 — erstes Bedarfssignal.** Eine externe Anfrage will EhrenSache als Planungs-
+und Trackingtool für ehrenamtliche Arbeitseinsätze nutzen: Schicht- und Arbeitspläne zu einem
+Termin (Fest, Veranstaltung, auch Regeltermin) und Arbeitseinteilungen, einmalig oder
+wiederkehrend. Die Sperre durch FI-1 ist seit 1.7.0 weg; Terminserien (FI-7), Tätigkeitsarten,
+`work_sessions` und die Freigaben in der Check-in-App (FI-24) stehen. Eine einzelne Anfrage ist
+noch kein Bedarf, aber der erste konkrete Hinweis.
+
+**Vorgeschlagener Zuschnitt:**
+
+| Punkt | Vorschlag |
+|---|---|
+| Schicht an einem Termin | Kern des Vorhabens: Zeitfenster, Tätigkeitsart, Sollbesetzung |
+| Datenmodell | eigene Tabelle `shifts` plus Zuordnung Mitglied ↔ Schicht, **keine Untertermine** — die würden in die Anwesenheitsstatistik zählen |
+| Eintragen | selbst eintragen und durch Manager einteilen — beides dieselbe Zuordnung, nur der Auslöser unterscheidet sich |
+| Nachweis | aus der geleisteten Schicht entsteht eine vorbefüllte `work_session`; hier liegt der eigentliche Mehrwert |
+| Regeltermine | Schichten per Vorlage auf eine Terminserie übertragen |
+| Rückmeldung | FI-1 bleibt auf Ebene des Termins; die Schichtzuordnung kommt hinzu, ersetzt sie nicht |
+| Sichtbarkeit | wer sich wo eingetragen hat, folgt der vorhandenen Namenssichtbarkeit der Terminart — keine neue Regel |
+| Wiederkehrende Einteilung (Rotation, „jede 4. Woche Kassendienst") | **zurückstellen** — Verteilungslogik, großer Aufwand, für die meisten Vereine wenig Nutzen |
+
+**Bewusst außerhalb:** Schichttausch, Verfügbarkeitsangaben, automatische Verteilung. Damit
+würde aus FI-9 ein eigenständiges Dienstplanprodukt — dieselbe Grenze wie bei
+[FI-21](#fi-21--aufgaben-mit-zuweisung-und-fälligkeit).
+
+**Abhängigkeit FI-6:** „Ausschank Samstag, noch 2 Plätze frei" muss die Mitglieder erreichen.
+Als Holschuld verliert die Schichtliste gegen den Gruppenchat. FI-6 ist deshalb der sinnvollere
+Schritt davor, sofern die Rückfragen nicht auf Pflichtstunden hinauslaufen.
+
+**Rückfragen an Anfragende, bevor FI-9 vorgezogen wird:**
+- Wie viele Einsätze im Jahr, mit wie vielen Schichten und Personen?
+- Tragen sich Mitglieder selbst ein, oder teilt jemand ein?
+- Gibt es Pflicht-Arbeitsstunden mit Nachweis oder Ersatzzahlung? Das wäre der stärkste
+  Anwendungsfall, weil dann der Nachweis zählt und nicht der Plan.
+- Wie erfahren Mitglieder heute von offenen Schichten?
 
 ---
 
