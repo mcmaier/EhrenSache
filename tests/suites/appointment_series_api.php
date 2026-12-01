@@ -20,6 +20,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../lib/cleanup.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -32,12 +33,23 @@ function asWorld(): array
     $group = apiRequest('POST', 'member_groups', ['token' => apiToken('admin'),
         'body' => ['group_name' => "AS {$suffix}"]]);
     assertStatus(201, $group);
-    $type = apiRequest('POST', 'appointment_types', ['token' => apiToken('admin'),
-        'body' => ['type_name' => "AS {$suffix}", 'is_default' => 0, 'color' => '#667eea',
-                   'group_ids' => [(int) $group['body']['id']]]]);
-    assertStatus(201, $type);
+    $groupId = (int) $group['body']['id'];
 
-    return ['group' => (int) $group['body']['id'], 'type' => (int) $type['body']['id']];
+    // Scheitert die Terminart, kennt der Aufrufer die Gruppe nicht -- also hier abraeumen.
+    $complete = false;
+    try {
+        $type = apiRequest('POST', 'appointment_types', ['token' => apiToken('admin'),
+            'body' => ['type_name' => "AS {$suffix}", 'is_default' => 0, 'color' => '#667eea',
+                       'group_ids' => [$groupId]]]);
+        assertStatus(201, $type);
+        $complete = true;
+    } finally {
+        if (!$complete) {
+            cleanupDelete('member_groups', $groupId);
+        }
+    }
+
+    return ['group' => $groupId, 'type' => (int) $type['body']['id']];
 }
 
 /** Alle Termine der Terminart in 2031. */
@@ -52,29 +64,43 @@ function asAppointments(array $world): array
     return $list;
 }
 
-/** Raeumt Termine der Terminart, ihre Serien und die Welt ab. */
+/**
+ * Raeumt Termine der Terminart, ihre Serien und die Welt ab. Jeder Schritt laeuft,
+ * auch wenn ein frueherer scheitert -- die Gruppe verschwindet in jedem Fall.
+ */
 function asDropWorld(array $world): void
 {
-    $token = apiToken('admin');
+    cleanupAll(
+        static fn () => asDropAppointments($world),
+        static fn () => cleanupDelete('appointment_types', $world['type']),
+        static fn () => cleanupDelete('member_groups', $world['group']),
+    );
+}
+
+/** Loescht die Termine der Welt in 2031 und beendet ihre Serien. */
+function asDropAppointments(array $world): void
+{
     $seriesIds = [];
+    $steps     = [];
     foreach (asAppointments($world) as $apt) {
         if (!empty($apt['series_id'])) {
             $seriesIds[(int) $apt['series_id']] = true;
         }
-        apiRequest('DELETE', 'appointments', ['token' => $token, 'query' => ['id' => $apt['appointment_id']]]);
+        $aptId   = (int) $apt['appointment_id'];
+        $steps[] = static fn () => cleanupDelete('appointments', $aptId);
     }
     // Beenden ab dem Serienbeginn: ohne verbleibende Termine verschwindet die
     // Serie (seriesEndFrom). from muss im Zeitraum der Serie liegen.
     foreach (array_keys($seriesIds) as $sid) {
-        $series = apiRequest('GET', 'appointment_series', ['token' => $token, 'query' => ['id' => $sid]]);
-        if ($series['status'] !== 200 || empty($series['body']['start_date'])) {
-            continue;
-        }
-        apiRequest('DELETE', 'appointment_series', ['token' => $token,
-            'query' => ['id' => $sid, 'from' => $series['body']['start_date']]]);
+        $steps[] = static function () use ($sid): void {
+            $series = apiRequest('GET', 'appointment_series', ['token' => apiToken('admin'), 'query' => ['id' => $sid]]);
+            if ($series['status'] !== 200 || empty($series['body']['start_date'])) {
+                return;
+            }
+            cleanupDelete('appointment_series', $sid, ['from' => $series['body']['start_date']]);
+        };
     }
-    apiRequest('DELETE', 'appointment_types', ['token' => $token, 'query' => ['id' => $world['type']]]);
-    apiRequest('DELETE', 'member_groups', ['token' => $token, 'query' => ['id' => $world['group']]]);
+    cleanupAll(...$steps);
 }
 
 function asPostAppointment(array $world, array $extra = []): array
@@ -798,8 +824,9 @@ test('PUT nach vorherigem Teil-PUT: Ende=Beginn nur fuer die betroffenen Termine
 
 test('PUT: Terminart-Wechsel, der kollidieren wuerde, loest nur den betroffenen Termin ab', function () {
     $world = asWorld();
-    $otherWorld = asWorld();
+    $otherWorld = null;
     try {
+        $otherWorld = asWorld();
         $sid = asCreateSeries($world);
         $fremd = apiRequest('POST', 'appointments', ['token' => apiToken('admin'), 'body' => [
             'title' => 'Fremdtermin', 'date' => '2031-03-18', 'start_time' => '19:30', 'type_id' => $otherWorld['type'],
@@ -825,8 +852,10 @@ test('PUT: Terminart-Wechsel, der kollidieren wuerde, loest nur den betroffenen 
             assertSame($otherWorld['type'], (int) $apt['type_id'], $date);
         }
     } finally {
-        asDropWorld($world);
-        asDropWorld($otherWorld);
+        cleanupAll(
+            static fn () => asDropWorld($world),
+            static fn () => $otherWorld === null ? null : asDropWorld($otherWorld),
+        );
     }
 });
 
@@ -971,8 +1000,9 @@ test('PUT: eine erfasste Anwesenheit haelt eine reine Ende-Aenderung nicht ab', 
 
 test('PUT: eine erfasste Anwesenheit haelt die Terminart fest', function () {
     $world = asWorld();
-    $otherWorld = asWorld();
+    $otherWorld = null;
     try {
+        $otherWorld = asWorld();
         $sid = asCreateSeries($world);
         $apt = asAptOn($world, '2031-03-11');
         asAddRecord((int) $apt['appointment_id']);
@@ -987,8 +1017,10 @@ test('PUT: eine erfasste Anwesenheit haelt die Terminart fest', function () {
         assertSame($world['type'], (int) $kept['type_id'], 'Bleibt bei der alten Terminart');
         assertSame(1, (int) $kept['is_detached']);
     } finally {
-        asDropWorld($world);
-        asDropWorld($otherWorld);
+        cleanupAll(
+            static fn () => asDropWorld($world),
+            static fn () => $otherWorld === null ? null : asDropWorld($otherWorld),
+        );
     }
 });
 

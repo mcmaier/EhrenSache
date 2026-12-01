@@ -28,7 +28,13 @@ function test(string $name, callable $fn): void
         $fn();
         TestHarness::$results[] = ['name' => $name, 'ok' => true, 'message' => ''];
     } catch (Throwable $e) {
-        TestHarness::$results[] = ['name' => $name, 'ok' => false, 'message' => $e->getMessage()];
+        // Scheitert das Aufraeumen im finally eines gescheiterten Tests, haengt
+        // PHP den eigentlichen Fehler als previous an -- er darf nicht verschwinden.
+        $message = $e->getMessage();
+        for ($prev = $e->getPrevious(); $prev !== null; $prev = $prev->getPrevious()) {
+            $message .= ' — vorher: ' . $prev->getMessage();
+        }
+        TestHarness::$results[] = ['name' => $name, 'ok' => false, 'message' => $message];
     }
 }
 
