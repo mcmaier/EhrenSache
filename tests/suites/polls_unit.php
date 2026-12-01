@@ -18,6 +18,9 @@ require_once __DIR__ . '/../../private/helpers/poll_schema.php';
 require_once __DIR__ . '/../../private/helpers/database.php';
 require_once __DIR__ . '/../../private/helpers/appointment_create.php';
 require_once __DIR__ . '/../../private/helpers/responses.php';
+require_once __DIR__ . '/../../private/helpers/group_history.php';
+require_once __DIR__ . '/../../private/helpers/member_activity.php';
+require_once __DIR__ . '/../../private/helpers/polls.php';
 require_once __DIR__ . '/../lib/api.php';
 
 const PU_TABLES = ['polls', 'poll_options', 'poll_groups', 'poll_votes', 'poll_vote_choices', 'poll_appointments'];
@@ -193,6 +196,124 @@ test('responsesFetchExpectedFor liefert dieselben Mitglieder wie responsesFetchE
 
         assertSame([], responsesFetchExpected(puDb(), pollsUDatabase(), 2147483000), 'unbekannter Termin');
     } finally {
+        pollsUDropWorld($world);
+    }
+});
+
+// ---- Fachlogik (Task 3) ------------------------------------------------------
+
+function pollsUThrows(callable $fn): ?string
+{
+    try {
+        $fn();
+    } catch (InvalidArgumentException $e) {
+        return $e->getMessage();
+    }
+    return null;
+}
+
+test('pollNormalizeOptions prueft Anzahl, Datum, Zeiten und Dubletten', function () {
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions([])) !== null, '0 Vorschlaege');
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions(null)) !== null, 'kein Array');
+    $many = [];
+    for ($i = 0; $i < 51; $i++) {
+        $many[] = ['date' => date('Y-m-d', strtotime("2027-01-01 +{$i} days"))];
+    }
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions($many)) !== null, '51 Vorschlaege');
+    assertSame(50, count(pollNormalizeOptions(array_slice($many, 0, 50))));
+
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions([['date' => '2027-02-30']])) !== null, 'ungueltiges Datum');
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions([['date' => '2027-02-10', 'start_time' => '25:00']])) !== null, 'ungueltige Zeit');
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions([['date' => '2027-02-10', 'start_time' => '19:00', 'end_time' => '18:00']])) !== null, 'Ende vor Beginn');
+    assertTrue(pollsUThrows(fn() => pollNormalizeOptions([['date' => '2027-02-10', 'start_time' => '19:00'], ['date' => '2027-02-10', 'start_time' => '19:00']])) !== null, 'Dublette');
+
+    $sorted = pollNormalizeOptions([
+        ['date' => '2027-03-02', 'start_time' => '19:00', 'end_time' => '21:00'],
+        ['date' => '2027-03-01'],
+        ['date' => '2027-03-02', 'start_time' => '18:00'],
+    ]);
+    assertSame([
+        ['date' => '2027-03-01', 'start_time' => null, 'end_time' => null],
+        ['date' => '2027-03-02', 'start_time' => '18:00', 'end_time' => null],
+        ['date' => '2027-03-02', 'start_time' => '19:00', 'end_time' => '21:00'],
+    ], $sorted);
+});
+
+test('pollNormalizeText begrenzt Titel und Beschreibung', function () {
+    assertTrue(pollsUThrows(fn() => pollNormalizeText(['title' => str_repeat('ä', 121)])) !== null, 'Titel 121');
+    assertTrue(pollsUThrows(fn() => pollNormalizeText(['title' => '  '])) !== null, 'leerer Titel');
+    assertTrue(pollsUThrows(fn() => pollNormalizeText(['title' => 'T', 'description' => str_repeat('x', 2001)])) !== null, 'Beschreibung 2001');
+    assertSame(['T', null], pollNormalizeText(['title' => ' T ', 'description' => '  ']));
+    assertSame([str_repeat('ä', 120), 'Text'], pollNormalizeText(['title' => str_repeat('ä', 120), 'description' => 'Text ']));
+});
+
+test('pollExpiry ist Mitternacht Berlin nach dem letzten Tag, in UTC', function () {
+    $winter = pollExpiry([['date' => '2027-03-26'], ['date' => '2027-03-27']]);
+    assertSame('2027-03-27 23:00:00', $winter->format('Y-m-d H:i:s'));
+    assertSame('UTC', $winter->getTimezone()->getName());
+    $summer = pollExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]]);
+    assertSame('2027-07-10 22:00:00', $summer->format('Y-m-d H:i:s'));
+});
+
+test('pollNormalizeName faltet Gross-/Kleinschreibung und Leerraum', function () {
+    assertSame('jürgen müller', pollNormalizeName("  Jürgen\u{00A0} MÜLLER "));
+    assertSame(null, pollNormalizeName(''));
+    assertSame(null, pollNormalizeName("\u{00A0} "));
+    assertSame(null, pollNormalizeName(null));
+    assertSame(null, pollNormalizeName(str_repeat('a', 401)));
+});
+
+test('pollState unterscheidet offen, abgelaufen und abgeschlossen', function () {
+    $now = new DateTimeImmutable('2027-03-01 12:00:00', new DateTimeZone('UTC'));
+    assertSame('open', pollState(['status' => 'open', 'expires_at' => '2027-03-01 12:00:01'], $now));
+    assertSame('ended', pollState(['status' => 'open', 'expires_at' => '2027-03-01 12:00:00'], $now));
+    assertSame('ended', pollState(['status' => 'open', 'expires_at' => '2027-02-01 00:00:00'], $now));
+    assertSame('closed', pollState(['status' => 'closed', 'expires_at' => '2027-02-01 00:00:00'], $now));
+    assertSame('closed', pollState(['status' => 'closed', 'expires_at' => '2028-02-01 00:00:00'], $now));
+});
+
+test('pollRevision ist deterministisch und reagiert auf jede Aenderung', function () {
+    $poll    = ['title' => 'T', 'description' => null, 'visibility' => 'public'];
+    $options = [['date' => '2027-03-01', 'start_time' => null, 'end_time' => null]];
+    $groups  = [['id' => 2, 'name' => 'B'], ['id' => 1, 'name' => 'A']];
+    $base    = pollRevision($poll, $options, $groups);
+    assertSame(64, strlen($base));
+    assertSame($base, pollRevision($poll, $options, array_reverse($groups)), 'Gruppenreihenfolge egal');
+    assertTrue($base !== pollRevision(['title' => 'U'] + $poll, $options, $groups), 'Titel');
+    assertTrue($base !== pollRevision(['description' => 'x'] + $poll, $options, $groups), 'Beschreibung');
+    assertTrue($base !== pollRevision(['visibility' => 'x'] + $poll, $options, $groups), 'Sichtbarkeit');
+    assertTrue($base !== pollRevision($poll, [['date' => '2027-03-02', 'start_time' => null, 'end_time' => null]], $groups), 'Optionen');
+    assertTrue($base !== pollRevision($poll, $options, [['id' => 1, 'name' => 'A']]), 'Gruppen');
+});
+
+test('pollFindMember trifft genau ein aktives Mitglied der Gruppe', function () {
+    $world = pollsUWorld();
+    $extra = [];
+    try {
+        $db = puDb();
+        $mk = function (string $first, string $last, int $active) use ($world, &$extra) {
+            $res = pollsUApi('POST', 'members', ['name' => $first, 'surname' => $last, 'active' => $active, 'group_ids' => [$world['group']]]);
+            assertStatus(201, $res);
+            $extra[] = (int) $res['body']['id'];
+            return (int) $res['body']['id'];
+        };
+        $zoe  = $mk('Zoë', 'Ünal-Test', 1);
+        $find = fn(string $f, string $l) => pollFindMember($db, pollsUDatabase(), $world['group'], pollNormalizeName($f), pollNormalizeName($l));
+
+        assertSame($zoe, $find('zoë', 'ünal-test'));
+        assertSame($zoe, $find("  ZOË\u{00A0}", ' Ünal-Test'));
+        assertSame(null, $find('zoe', 'ünal-test'), 'Schreibung ohne Umlaut');
+        assertSame(null, pollFindMember($db, pollsUDatabase(), $world['group'] + 100000, 'zoë', 'ünal-test'), 'andere Gruppe');
+
+        $mk('Zoë', 'Ünal-Test', 1);
+        assertSame(null, $find('zoë', 'ünal-test'), 'mehrdeutig');
+
+        $mk('Ina', 'Inaktiv', 0);
+        assertSame(null, $find('ina', 'inaktiv'), 'inaktiv');
+    } finally {
+        foreach ($extra as $id) {
+            pollsUApi('DELETE', 'members', [], ['id' => $id]);
+        }
         pollsUDropWorld($world);
     }
 });
