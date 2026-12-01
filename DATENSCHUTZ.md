@@ -749,6 +749,38 @@ einen persönlichen Abo-Link erzeugen.
 
 ---
 
+## 13b. Terminabstimmung ohne Konto (optional)
+
+Die Funktion ist standardmäßig **aus** (`polls_enabled`). Ist sie eingeschaltet, legen Admin und
+Manager Abstimmungen über mehrere Terminvorschläge an und geben den Link weiter; Mitglieder
+stimmen **ohne Konto** ab, indem sie ihren Namen eingeben.
+
+- **Öffentlich über den Link sichtbar:** Titel, Beschreibung, Vorschläge, Namen der beteiligten
+  Gruppen und — je nach Einstellung der Abstimmung — die Summen je Vorschlag. Nie Namen von
+  Teilnehmern. Der Link ist ein Zugang: Wer ihn kennt, kann abstimmen. Das Token steht im
+  Fragment (`…/abstimmung.html#<Token>`) und gelangt dadurch weder in Zugriffsprotokolle des
+  Webservers noch in den Referrer.
+- **Gespeichert je Stimme:** das zugeordnete Mitglied, die Gruppe, die Kreuze je Vorschlag und der
+  Zeitpunkt. Keine IP-Adresse; sie liegt nur im Rate Limiter (Zähler je Minute), wie bei allen
+  unangemeldeten Aufrufen. Wer erneut mit demselben Namen abstimmt, ersetzt die frühere Stimme.
+- **Wer die Stimmen mit Namen sieht:** Admin und Manager im Dashboard.
+- **Restrisiko, bewusst getragen:** Die Seite meldet einen unbekannten Namen als Fehler, sonst
+  gingen Stimmen mit Tippfehlern still verloren. Dadurch lässt sich über den Link prüfen, ob ein
+  Name Mitglied einer der Gruppen der Abstimmung ist. Gebremst wird das durch eine eigene Grenze
+  von 30 Stimmabgaben je Minute und IP, zusätzlich zur globalen Grenze für unangemeldete Aufrufe.
+  Teilen Sie den Link deshalb nur im Kreis der betroffenen Gruppen und nicht öffentlich.
+- **Aufbewahrung:** Stimmen bleiben, bis die Abstimmung gelöscht wird (oder das Mitglied). Löschen
+  Sie Abstimmungen nach dem Abschluss. Eine automatische Frist über die Aufräumfunktion gibt es
+  noch nicht (`docs/OPEN-ITEMS.md`, OI-131).
+- **Beim Abschluss** entstehen reguläre Termine; wer für den gewählten Vorschlag gestimmt hat, wird
+  dort als „zugesagt“ eingetragen, sofern die Rückmeldung für die Terminart eingeschaltet ist
+  (Abschnitt 12 gilt dann für diese Zusagen).
+- **Auskunft:** Stimmen sind dem Mitglied zugeordnet; sie gehören in die Auskunft, wenn ein Mitglied
+  danach fragt, und werden mit dem Mitglied gelöscht.
+- **Demo-Modus:** Anlegen und öffentliche Teilnahme sind gesperrt.
+
+---
+
 ## 14. Hilfreiche Links & Ressourcen
 
 ### Gesetzestexte

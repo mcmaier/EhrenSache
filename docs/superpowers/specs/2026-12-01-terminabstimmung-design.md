@@ -174,8 +174,8 @@ gleichzeitiges Bearbeiten, Grenze für Stimmabgaben, Teile des Dashboard-Moduls 
 - **Token:** 64 Hex-Zeichen aus `random_bytes(32)`, **im Klartext** gespeichert (wie im PR), weil
   das Dashboard den Link jederzeit wieder zum Kopieren anzeigen muss. Lesbar nur für Admin und
   Manager; der Link erlaubt ohnehin nur das Abstimmen (meine Festlegung).
-- **API:** eine Ressource für die Verwaltung (Session, `requireAdminOrManager()`, kein
-  Token-Zugang wie im PR), eine öffentliche (nur POST mit JSON, `action` = `read`/`vote`,
+- **API:** eine Ressource für die Verwaltung (`requireAdminOrManager()`, Session und
+  Bearer-Token wie alle Ressourcen), eine öffentliche (nur POST mit JSON, `action` = `read`/`vote`,
   `Cache-Control: no-store`), beide in `api.php`, in `demo_mode.php` (öffentliche Teilnahme und
   Anlegen im Demo-Modus gesperrt, wie im PR), in `API.md`.
 - **Feature-Schalter** in `FEATURES` (`private/helpers/features.php`), `requires` mindestens

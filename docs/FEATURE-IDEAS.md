@@ -269,6 +269,13 @@ oben; der dritte bleibt offen, falls Variante C je verfolgt wird):
 ---
 
 ### FI-26 · Terminabstimmung mit Übernahme in den Termin
+**Stand 2026-12-01: umgesetzt ohne Konto** (Spec
+`docs/superpowers/specs/2026-12-01-terminabstimmung-design.md`, Zweig `feat/terminabstimmung`,
+Grundlage PR 13): Link mit Namenseingabe, Abschluss erzeugt Termine samt Zusagen. **Offen bleibt**
+das Abstimmen in der Check-in-App (angemeldet, ohne Namenseingabe) und die Benachrichtigung
+([FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push)). Der folgende Text ist die ursprüngliche
+Idee.
+
 **Nutzen:** mittel · **Aufwand:** M — baut auf [FI-1](#fi-1--terminzusage-im-vorfeld) auf, **wirkt erst mit [FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push)**
 
 Eine Abstimmung mit mehreren Optionen: verschiedene Tage für einen Termin oder ein Tag mit

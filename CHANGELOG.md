@@ -9,8 +9,28 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- **Terminabstimmung ohne Konto (FI-26).** Admin und Manager legen im Dashboard eine Abstimmung
+  über mehrere Terminvorschläge an (je Gruppe oder gemeinsam für eine Terminart) und geben einen
+  Link weiter (`…/abstimmung.html#<Token>`; das Token steht im Fragment und landet nicht in
+  Protokollen oder Referrern). Mitglieder stimmen ohne Konto mit ihrem Namen ab. Beim Abschluss
+  entstehen die Termine, die Stimmen werden als Zusagen übernommen. Abschaltbar über
+  `polls_enabled` (ab Werk aus, setzt Termine voraus), im Demo-Modus gesperrt. Neue Ressourcen
+  `polls` (Verwaltung, Session und Bearer-Token) und `poll_public` (öffentlich) — siehe `API.md`.
+  Eine neue Terminart beim Abschluss anzulegen bleibt Admins vorbehalten; Manager sehen einen
+  Hinweis. Datenschutz: `DATENSCHUTZ.md` Abschnitt 13b (Restrisiko: der Link verrät, ob ein Name
+  Mitglied ist; Stimmabgaben auf 30 je Minute und IP begrenzt). Idee und erste Umsetzung:
+  Christian (chadam77), PR 13.
+  *Hinweis für die Release-Sitzung:* `pollsMigrate()` (`private/helpers/poll_schema.php`) in den
+  nächsten Migrationsschritt einhängen; `public/abstimmung.html` trägt `v<Version>/`-Pfade, die
+  das Suchen und Ersetzen beim Versionssprung mitnehmen muss (`tests/suites/assets.php` meldet
+  Vergessenes).
+
 ### Geändert
 
+- **Intern: `POST appointments` nutzt `appointmentCreate()`** (`private/helpers/appointment_create.php`),
+  damit die Terminabstimmung dieselbe Anlage verwendet. Verhalten unverändert.
 - **Lizenz: nur noch AGPL-3.0.** Die kommerzielle Zweitlizenz entfällt, `COMMERCIAL-LICENSE.md`
   ist entfernt. EhrenSache darf für jeden Zweck genutzt werden, auch kommerziell; wer es
   verändert weitergibt oder über das Netz bereitstellt, legt den geänderten Quellcode unter der

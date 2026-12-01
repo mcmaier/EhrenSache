@@ -91,6 +91,7 @@ EhrenSache/
 │   │   ├── auto_checkin.php, totp_checkin.php, station.php
 │   │   ├── regenerate_token.php, change_password.php, change_pin.php, user_mailer.php
 │   │   ├── calendar.php        # Kalender-Abo: Verwaltung calendar_feed und öffentlicher Feed calendar
+│   │   ├── polls.php, poll_public.php # Terminabstimmung ohne Konto (FI-26): Verwaltung und öffentliche Teilnahme
 │   │   └── update_check.php    # Update-Prüfung auf Knopfdruck
 │   ├── helpers/
 │   │   ├── auth.php            # login(), requireRole(), isAdmin(), isDevice(), CSRF
@@ -109,6 +110,8 @@ EhrenSache/
 │   │   ├── open_items.php      # Offene Punkte je Mitglied, FI-17
 │   │   ├── ical.php            # ICS-Erzeugung
 │   │   ├── calendar_feed_schema.php # Tabelle calendar_feeds anlegen, für den Migrationsschritt
+│   │   ├── polls.php, poll_schema.php # Fachlogik Terminabstimmung; pollsMigrate() legt die Tabellen an (noch nicht in einem Migrationsschritt)
+│   │   ├── appointment_create.php # appointmentCheck()/appointmentCreate(), von POST appointments und polls genutzt
 │   │   ├── migrations.php      # Ausführung der Migrationskette
 │   │   ├── version.php         # Liest version.json
 │   │   ├── branding.php, mail_template.php, mailer.php
@@ -135,7 +138,7 @@ EhrenSache/
     │   └── modules/            # api, auth, ui, members, appointments, records,
     │                           # exceptions, users, devices, profile, management,
     │                           # settings, statistics, worktime, responses, grouping,
-    │                           # import_export, open_items, calendar_feed, utils
+    │                           # import_export, open_items, calendar_feed, polls, utils
     ├── css/
     │   ├── variables.css, reset.css, main.css, responsive.css, utilities.css, login.css
     │   ├── components/         # buttons, cards, forms, modals, tables, badges,
@@ -145,6 +148,7 @@ EhrenSache/
     ├── uploads/                # Hochgeladenes Logo etc.
     ├── checkin/                # PWA für Mobile Check-in (eigener Service Worker)
     ├── station/                # PWA virtuelle Station (Kiosk)
+    ├── abstimmung.html         # Öffentliche Abstimmungsseite (js/poll_public.js, js/poll_dates.js, css/abstimmung.css)
     ├── install/index.php       # Setup-Wizard (nach Installation via .htaccess gesperrt)
     └── update/index.php        # Update-Wizard: holt das Paket (Schritt 0), fährt die Migrationskette
 
@@ -171,7 +175,7 @@ Request-Parameter: `?resource=<name>&id=<id>`
 
 **Ressourcen:** members, appointments, records, exceptions, users, membership_dates,
 member_groups, appointment_types, appointment_responses, activity_types, work_sessions,
-statistics, available_years, calendar_feed, calendar,
+statistics, available_years, calendar_feed, calendar, polls, poll_public,
 auto_checkin, totp_checkin, station, regenerate_token, change_password, change_pin, export,
 import, import_logs, settings, upload-logo, attendance_list, activate_user, user_status,
 cleanup, my_data, my_open_items, session_info, version, update_check, ping — Details in `API.md`.
@@ -304,7 +308,7 @@ php tests/run.php worktime_api
 - Harness: `tests/lib/harness.php` (Assertions, Summary), `tests/lib/api.php` (HTTP-Aufrufe)
 - Suites in `tests/suites/`: api_selftest, assets, harness_selftest, migrations,
   worktime_api, worktime_unit, station_api, station_unit, open_items_unit, open_items_api,
-  open_items_frontend
+  open_items_frontend, polls_unit, polls_api, polls_frontend
 - Einzelprüfungen gegen die Datenbank: `tests/db/verify_*.php`
 - Die Suite `js_syntax` setzt **Node.js im PATH** voraus: Sie lässt jede `.js`-Datei unter
   `public/js`, `public/checkin` und `public/station` von Node parsen und schlägt ohne Node fehl.

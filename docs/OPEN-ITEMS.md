@@ -1028,6 +1028,24 @@ Offenlegung in `DATENSCHUTZ.md`, eigener Server als Abhängigkeit). Nur als Grun
 
 ---
 
+### OI-131 · Stimmen der Terminabstimmung haben keine automatische Löschfrist
+**Priorität:** niedrig · aufgenommen am 2026-12-01 (Zweig `feat/terminabstimmung`)
+
+**Befund:** Stimmen (Mitglied, Gruppe, Kreuze, Zeitpunkt) bleiben, bis die Abstimmung gelöscht
+wird. `cleanup` kennt Fristen für Anwesenheiten, Arbeitszeiten und Rückmeldungen, aber keine für
+Abstimmungen; eine abgeschlossene Abstimmung bleibt sonst unbegrenzt liegen.
+
+**Offen:** Frist in `cleanup` (z. B. nach Ablauf bzw. Abschluss plus N Monate, Einstellung wie
+`cleanup_years_records`), Anzeige in *Einstellungen → DSGVO Datenverwaltung*, Test in der
+Cleanup-Suite und Satz in `DATENSCHUTZ.md` Abschnitt 13b nachziehen. Bis dahin gilt die Empfehlung
+dort: nach dem Abschluss von Hand löschen.
+
+**Nicht sicherheitsrelevant.** Das Restrisiko „Link verrät Mitgliedschaft“ ist eine dokumentierte
+Entwurfsentscheidung (Spec `2026-12-01-terminabstimmung-design.md`, Abschnitt 3; Grenze 30
+Stimmabgaben je Minute und IP), keine ungepatchte Lücke.
+
+---
+
 ### OI-130 · Status „Inaktiv“ der Mitgliedschaftszeiträume wirkte nicht
 **Priorität:** erledigt mit 1.23.1 (2026-10-09) · aufgenommen und behoben am 2026-10-08 (Zweig
 `fix/aktivzeitraum-status`)
