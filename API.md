@@ -4303,6 +4303,81 @@ Antwort `200 {"success": true}`; Token und Link bleiben. Ersetzt Vorschläge und
 `DELETE ?resource=polls&id=7` — `200 {"success": true}`. Stimmen und Vorschläge werden mit
 gelöscht, die aus der Abstimmung entstandenen Termine bleiben. `404` bei unbekannter id.
 
+### Abschluss vorab prüfen (Vorschau)
+
+`GET ?resource=polls&id=7&preview=close&items=<JSON>` — schreibt nichts. `items` ist eine
+JSON-Liste wie beim Abschluss, je Eintrag `{group_id, option_id, type_id, start_time?}`;
+bei `per_group` darf `type_id` fehlen (dann zählen die Erwarteten einer Terminart, die genau
+diese Gruppe hätte).
+
+```json
+{
+  "success": true,
+  "data": { "items": [ {
+    "group_id": null, "option_id": 41, "type_id": 2,
+    "type_choices": [ { "id": 2, "name": "Probe" } ],
+    "expected_yes": [ { "member_id": 5, "name": "Anna", "surname": "Muster" } ],
+    "not_expected": [ { "member_id": 9, "name": "Ben", "surname": "Beispiel" } ],
+    "conflicts": [],
+    "responses_possible": true,
+    "needs_start_time": false
+  } ] }
+}
+```
+
+- `type_choices`: bei `joint` die Terminart der Abstimmung, bei `per_group` nur Terminarten,
+  deren Gruppen **genau** diese eine Gruppe sind (leer: beim Abschluss `new_type` anlegen)
+- `expected_yes`: hat den Vorschlag angekreuzt (bei `per_group` nur in dieser Gruppe) und wird
+  von der Terminart am Termindatum erwartet — wird mit `take_responses` zur Zusage
+- `not_expected`: hat angekreuzt, wird aber nicht erwartet — bekommt keine Zusage
+- `conflicts`: Dubletten wie bei `POST appointments` (`message`, `conflict`, `hint`); `null`,
+  solange der Beginn fehlt
+- `responses_possible`: die Terminart erlaubt Rückmeldungen (ohne `type_id`: `true`, die neue
+  Terminart entstünde mit Rückmeldung)
+- `needs_start_time`: der Vorschlag hat keine Uhrzeit und `start_time` fehlt
+
+`400` bei ungültigen Einträgen (Regeln wie beim Abschluss), `409` mit `code: "POLL_CLOSED"`
+bei abgeschlossener Abstimmung, `404` bei unbekannter id.
+
+### Abstimmung abschließen
+
+`POST ?resource=polls&id=7`
+
+```json
+{
+  "action": "close",
+  "take_responses": false,
+  "items": [
+    { "group_id": 3, "option_id": 41, "type_id": 8, "title": "Registerprobe Klarinette", "location": "Saal" },
+    { "group_id": 4, "option_id": 40, "new_type": { "type_name": "Registerprobe Flöte" },
+      "title": "Registerprobe Flöte", "start_time": "18:30" }
+  ]
+}
+```
+
+| Feld | Regel |
+|---|---|
+| `action` | `close`; andere Werte `400` |
+| `take_responses` | optional, Standard `false`: Ankreuzer des gewählten Vorschlags, die von der Terminart erwartet werden, bekommen `status = "yes"` in `appointment_responses`; sonst entsteht keine Zeile. Erlaubt die gewählte Terminart keine Rückmeldung: `400` |
+| `items` | `joint`: genau ein Eintrag mit `group_id: null` und der Terminart der Abstimmung (`type_id` darf fehlen). `per_group`: höchstens ein Eintrag je Gruppe der Abstimmung, ausgelassene Gruppen bekommen keinen Termin |
+| `option_id` | ein Vorschlag dieser Abstimmung; Datum, Beginn und Ende kommen aus ihm |
+| `type_id` / `new_type` | bei `per_group` genau eines: `type_id` aus den `type_choices` der Vorschau, sonst `400`; `new_type: {type_name}` (1–100 Zeichen) legt eine Terminart mit genau dieser Gruppe an, Rückmeldung nach `take_responses`, übrige Werte Standard. `new_type` nur für Admins, sonst `403` (wie `POST appointment_types`) |
+| `start_time` | nur wirksam, wenn der Vorschlag keine Uhrzeit hat — dann Pflicht (`400`) |
+| `title` | wie bei `POST appointments`; fehlt er, gilt der Titel der Abstimmung (bei `per_group` plus Gruppenname) |
+| `location` | optional |
+
+Antwort `201`: `{"success": true, "appointments": [{"appointment_id": 120, "group_id": 3}, …]}`.
+Die Abstimmung ist danach abgeschlossen (`status: "closed"`, `closed_at`): Stimmen `410`,
+`PUT` `409`.
+
+Alles geschieht in einer Transaktion — bei jedem Fehler entsteht nichts, auch keine neue
+Terminart:
+
+- `409` mit `code: "APPOINTMENT_CONFLICT"` und `conflicts: [{group_id, option_id, message, conflict, hint}]`,
+  wenn ein Termin dieser Art im Toleranzfenster existiert
+- `409` mit `code: "POLL_CLOSED"`, wenn die Abstimmung schon abgeschlossen ist
+- `400` bei ungültigen Angaben, `403` bei `new_type` ohne Admin-Rolle, `404` bei unbekannter id
+
 ---
 
 ## Terminabstimmung öffentlich (poll_public)

@@ -105,7 +105,8 @@ function plWorld(): array
 {
     $suffix = uniqid();
     $admin  = apiToken('admin');
-    $world  = ['g1' => 0, 'g2' => 0, 'type' => 0, 'typeEmpty' => 0, 'a' => 0, 'b' => 0, 'polls' => []];
+    $world  = ['g1' => 0, 'g2' => 0, 'type' => 0, 'typeEmpty' => 0, 'a' => 0, 'b' => 0, 'polls' => [],
+               'suffix' => $suffix, 'appts' => []];
 
     foreach (['g1', 'g2'] as $i => $key) {
         $res = apiRequest('POST', 'member_groups', ['token' => $admin, 'body' => ['group_name' => 'PL' . ($i + 1) . " {$suffix}"]]);
@@ -138,7 +139,18 @@ function plWorld(): array
 
 function plDropWorld(array $world): void
 {
-    $admin = apiToken('admin');
+    $admin  = apiToken('admin');
+    $prefix = plPrefix();
+    // Termine aus Abschlüssen und eigens angelegte Termine zuerst (Rückmeldungen hängen per CASCADE daran).
+    $apptIds = $world['appts'];
+    foreach ($world['polls'] as $pollId) {
+        $stmt = plPdo()->prepare("SELECT appointment_id FROM {$prefix}poll_appointments WHERE poll_id = ?");
+        $stmt->execute([$pollId]);
+        $apptIds = array_merge($apptIds, array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+    foreach (array_unique($apptIds) as $apptId) {
+        plPdo()->prepare("DELETE FROM {$prefix}appointments WHERE appointment_id = ?")->execute([$apptId]);
+    }
     // Direkt in der Datenbank: Der Schalter ist hier schon zurückgestellt, die API würde sperren.
     foreach ($world['polls'] as $pollId) {
         plPdo()->prepare('DELETE FROM ' . plPrefix() . 'polls WHERE poll_id = ?')->execute([$pollId]);
@@ -153,6 +165,9 @@ function plDropWorld(array $world): void
             apiRequest('DELETE', 'appointment_types', ['token' => $admin, 'query' => ['id' => $world[$key]]]);
         }
     }
+    // Weitere Terminarten der Tests und die beim Abschluss angelegten tragen das Suffix im Namen.
+    plPdo()->prepare("DELETE FROM {$prefix}appointment_types WHERE type_name LIKE ?")
+           ->execute(['%' . $world['suffix']]);
     foreach (['g1', 'g2'] as $key) {
         if ($world[$key]) {
             apiRequest('DELETE', 'member_groups', ['token' => $admin, 'query' => ['id' => $world[$key]]]);
@@ -893,10 +908,396 @@ test('polls: Vorschläge, die schon vorbei sind -> 400 bei POST und PUT', functi
     }
 });
 
+// ---- Abschluss und Übernahme in Termine ---------------------------------------
+
+/** Terminart nur für die eine Gruppe, mit Rückmeldung; Name trägt das Suffix (Aufräumen). */
+function plSingleGroupType(array $world, int $groupId, string $label, int $responses = 1): int
+{
+    $res = apiRequest('POST', 'appointment_types', ['token' => apiToken('admin'), 'body' => [
+        'type_name' => "PL {$label} {$world['suffix']}", 'is_default' => 0, 'color' => '#667eea',
+        'group_ids' => [$groupId], 'responses_enabled' => $responses,
+    ]]);
+    assertStatus(201, $res);
+
+    return (int) $res['body']['id'];
+}
+
+function plSetTypeResponses(int $typeId, int $enabled): void
+{
+    assertStatus(200, apiRequest('PUT', 'appointment_types', [
+        'token' => apiToken('admin'), 'query' => ['id' => $typeId], 'body' => ['responses_enabled' => $enabled],
+    ]));
+}
+
+function plClose(int $pollId, array $items, bool $take = false, string $role = 'admin'): array
+{
+    return plApi($role, 'POST', ['id' => $pollId], ['action' => 'close', 'take_responses' => $take, 'items' => $items]);
+}
+
+function plPreview(int $pollId, array $items): array
+{
+    return plApi('admin', 'GET', ['id' => $pollId, 'preview' => 'close', 'items' => json_encode($items)]);
+}
+
+/** @return array<int, string> member_id => status der Rückmeldungen eines Termins */
+function plResponses(int $apptId): array
+{
+    $stmt = plPdo()->prepare('SELECT member_id, status FROM ' . plPrefix() . 'appointment_responses WHERE appointment_id = ? ORDER BY member_id');
+    $stmt->execute([$apptId]);
+    $out = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $out[(int) $row['member_id']] = $row['status'];
+    }
+
+    return $out;
+}
+
+function plAppointment(int $apptId): array
+{
+    $stmt = plPdo()->prepare('SELECT * FROM ' . plPrefix() . 'appointments WHERE appointment_id = ?');
+    $stmt->execute([$apptId]);
+
+    return $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+}
+
+function plCountLike(string $table, string $column, string $like): int
+{
+    $stmt = plPdo()->prepare('SELECT COUNT(*) FROM ' . plPrefix() . "{$table} WHERE {$column} LIKE ?");
+    $stmt->execute([$like]);
+
+    return (int) $stmt->fetchColumn();
+}
+
+test('polls close: gemeinsam ohne Zusagen -> 1 Termin, keine Rückmeldung, Abstimmung abgeschlossen', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world);
+            [$untimed, $timed] = $d['options'];
+            plInsertVote($d['id'], $world['a'], $world['g1'], 0, [$timed['id']]);
+
+            $res = plClose($d['id'], [['group_id' => null, 'option_id' => $timed['id'], 'type_id' => $world['type'],
+                                       'title' => 'PL-Probe', 'location' => 'Saal']]);
+            assertStatus(201, $res);
+            assertSame(1, count($res['body']['appointments']));
+            $apptId = $res['body']['appointments'][0]['appointment_id'];
+            assertSame(null, $res['body']['appointments'][0]['group_id']);
+
+            $appt = plAppointment($apptId);
+            assertSame('PL-Probe', $appt['title']);
+            assertSame('2031-06-14', $appt['date']);
+            assertSame('19:30', substr($appt['start_time'], 0, 5));
+            assertSame('21:00', substr((string) $appt['end_time'], 0, 5));
+            assertSame('Saal', $appt['location']);
+            assertSame($world['type'], (int) $appt['type_id']);
+            assertSame([], plResponses($apptId));
+
+            $detail = plApi('admin', 'GET', ['id' => $d['id']])['body']['data'];
+            assertSame('closed', $detail['status']);
+            assertSame([['appointment_id' => $apptId, 'group_id' => null, 'option_id' => $timed['id']]], $detail['appointments']);
+            $closedAt = plPdo()->query('SELECT closed_at FROM ' . plPrefix() . "polls WHERE poll_id = {$d['id']}")->fetchColumn();
+            assertTrue($closedAt !== null, 'closed_at gesetzt');
+
+            // Zweiter Abschluss -> 409, kein weiterer Termin
+            $again = plClose($d['id'], [['group_id' => null, 'option_id' => $untimed['id'], 'type_id' => $world['type'],
+                                         'title' => 'PL-Probe', 'start_time' => '18:00']]);
+            assertStatus(409, $again);
+            assertSame(1, plCountLike('appointments', 'title', 'PL-Probe'));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: gemeinsam mit Zusagen -> nur Ankreuzer der gewählten Option als yes', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plSetTypeResponses($world['type'], 1);
+            $d = plOpenPoll($world);
+            [$untimed, $timed] = $d['options'];
+            plInsertVote($d['id'], $world['a'], $world['g1'], 0, [$timed['id']]);
+            plInsertVote($d['id'], $world['b'], $world['g2'], 0, [$untimed['id']]);
+
+            $res = plClose($d['id'], [['group_id' => null, 'option_id' => $timed['id'], 'type_id' => $world['type'],
+                                       'title' => 'PL-Probe']], true);
+            assertStatus(201, $res);
+            $apptId = $res['body']['appointments'][0]['appointment_id'];
+            assertSame([$world['a'] => 'yes'], plResponses($apptId));
+            $row = plPdo()->query('SELECT status_changed_at, updated_at FROM ' . plPrefix() . "appointment_responses WHERE appointment_id = {$apptId}")
+                          ->fetch(PDO::FETCH_ASSOC);
+            assertTrue($row['status_changed_at'] !== null && $row['updated_at'] !== null, 'Zeitstempel gesetzt');
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: Zusagen bei Terminart ohne Rückmeldung -> 400, nichts angelegt', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world);
+            $item = ['group_id' => null, 'option_id' => $d['options'][1]['id'], 'type_id' => $world['type'], 'title' => 'PL-Probe'];
+            assertSame(false, plPreview($d['id'], [$item])['body']['data']['items'][0]['responses_possible']);
+            $res = plClose($d['id'], [$item], true);
+            assertStatus(400, $res);
+            assertSame(0, plCountLike('appointments', 'title', 'PL-Probe'));
+            assertSame('open', plApi('admin', 'GET', ['id' => $d['id']])['body']['data']['status']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: gemeinsam -> fremde Terminart, Gruppe oder zwei Einträge -> 400', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world);
+            $o = $d['options'][1]['id'];
+            $base = ['group_id' => null, 'option_id' => $o, 'type_id' => $world['type'], 'title' => 'PL-Probe'];
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['type_id' => $world['typeEmpty']])]), 'fremde Terminart');
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['group_id' => $world['g1']])]), 'mit Gruppe');
+            assertStatus(400, plClose($d['id'], [$base, $base]), 'zwei Einträge');
+            assertStatus(400, plClose($d['id'], []), 'leer');
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['option_id' => 999999999])]), 'fremder Vorschlag');
+            assertStatus(400, plApi('admin', 'POST', ['id' => $d['id']], ['action' => 'nope']), 'unbekannte Aktion');
+            assertStatus(400, plApi('admin', 'GET', ['id' => $d['id'], 'preview' => 'close', 'items' => 'kein json']), 'Vorschau ohne JSON');
+            assertSame(0, plCountLike('appointments', 'title', 'PL-Probe'));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: je Gruppe mit eigener Terminart -> 2 Termine, Zusagen nur aus der eigenen Gruppe', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $t1 = plSingleGroupType($world, $world['g1'], 'G1');
+            $t2 = plSingleGroupType($world, $world['g2'], 'G2');
+            plSetMemberGroups($world['b'], [$world['g1'], $world['g2']]);   // B in beiden, stimmt nur in G2
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1'], $world['g2']]]);
+            $o = $d['options'][1]['id'];
+            plInsertVote($d['id'], $world['a'], $world['g1'], $world['g1'], [$o]);
+            plInsertVote($d['id'], $world['b'], $world['g2'], $world['g2'], [$o]);
+
+            $preview = plPreview($d['id'], [['group_id' => $world['g1'], 'option_id' => $o, 'type_id' => null]]);
+            assertStatus(200, $preview);
+            $p = $preview['body']['data']['items'][0];
+            assertSame([['id' => $t1, 'name' => "PL G1 {$world['suffix']}"]], $p['type_choices'], 'nur Terminart genau dieser Gruppe');
+            assertSame([$world['a']], array_column($p['expected_yes'], 'member_id'), 'ohne Terminart: Erwartete der Gruppe');
+
+            $res = plClose($d['id'], [
+                ['group_id' => $world['g1'], 'option_id' => $o, 'type_id' => $t1, 'title' => 'PL-G1'],
+                ['group_id' => $world['g2'], 'option_id' => $o, 'type_id' => $t2, 'title' => 'PL-G2'],
+            ], true);
+            assertStatus(201, $res);
+            $byGroup = array_column($res['body']['appointments'], 'appointment_id', 'group_id');
+            assertSame(2, count($byGroup));
+            assertSame([$world['a'] => 'yes'], plResponses($byGroup[$world['g1']]), 'G1: nur A, nicht B');
+            assertSame([$world['b'] => 'yes'], plResponses($byGroup[$world['g2']]));
+            assertSame($t1, (int) plAppointment($byGroup[$world['g1']])['type_id']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: je Gruppe -> Terminart mit zwei Gruppen, fremde oder doppelte Gruppe -> 400', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $t1 = plSingleGroupType($world, $world['g1'], 'G1');
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1']]]);
+            $o = $d['options'][1]['id'];
+            $base = ['group_id' => $world['g1'], 'option_id' => $o, 'type_id' => $t1, 'title' => 'PL-G1'];
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['type_id' => $world['type']])]), 'Terminart für zwei Gruppen');
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['group_id' => $world['g2']])]), 'Gruppe nicht in der Abstimmung');
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['group_id' => null])]), 'ohne Gruppe');
+            assertStatus(400, plClose($d['id'], [$base, $base]), 'doppelt');
+            assertStatus(400, plClose($d['id'], [array_merge($base, ['type_id' => null])]), 'weder Terminart noch neue');
+            assertSame(0, plCountLike('appointments', 'title', 'PL-G1'));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: new_type legt Terminart mit genau dieser Gruppe an, Rückmeldung nach take_responses', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1'], $world['g2']]]);
+            $o = $d['options'][1]['id'];
+            plInsertVote($d['id'], $world['a'], $world['g1'], $world['g1'], [$o]);
+
+            // Manager darf keine Terminart anlegen (wie POST appointment_types)
+            $name = "PL neu {$world['suffix']}";
+            assertStatus(403, plClose($d['id'], [['group_id' => $world['g1'], 'option_id' => $o,
+                'new_type' => ['type_name' => $name], 'title' => 'PL-G1']], true, 'manager'));
+            assertStatus(400, plClose($d['id'], [['group_id' => $world['g1'], 'option_id' => $o,
+                'new_type' => ['type_name' => '   '], 'title' => 'PL-G1']], true));
+            assertSame(0, plCountLike('appointment_types', 'type_name', $name));
+
+            $res = plClose($d['id'], [['group_id' => $world['g1'], 'option_id' => $o,
+                'new_type' => ['type_name' => $name], 'title' => 'PL-G1']], true);
+            assertStatus(201, $res);
+            $appt = plAppointment($res['body']['appointments'][0]['appointment_id']);
+            $type = plPdo()->query('SELECT * FROM ' . plPrefix() . "appointment_types WHERE type_id = {$appt['type_id']}")->fetch(PDO::FETCH_ASSOC);
+            assertSame($name, $type['type_name']);
+            assertSame(1, (int) $type['responses_enabled']);
+            assertSame(0, (int) $type['is_default']);
+            $groups = plPdo()->query('SELECT group_id FROM ' . plPrefix() . "appointment_type_groups WHERE type_id = {$appt['type_id']}")
+                             ->fetchAll(PDO::FETCH_COLUMN);
+            assertSame([$world['g1']], array_map('intval', $groups));
+            assertSame([$world['a'] => 'yes'], plResponses((int) $appt['appointment_id']));
+            assertSame(1, count($res['body']['appointments']), 'G2 ausgelassen -> kein Termin');
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: new_type ohne take_responses -> Terminart ohne Rückmeldung', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1']]]);
+            $name = "PL neu {$world['suffix']}";
+            $res = plClose($d['id'], [['group_id' => $world['g1'], 'option_id' => $d['options'][1]['id'],
+                'new_type' => ['type_name' => $name], 'title' => 'PL-G1']]);
+            assertStatus(201, $res);
+            $appt = plAppointment($res['body']['appointments'][0]['appointment_id']);
+            $enabled = plPdo()->query('SELECT responses_enabled FROM ' . plPrefix() . "appointment_types WHERE type_id = {$appt['type_id']}")->fetchColumn();
+            assertSame(0, (int) $enabled);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: Dublette zu bestehendem Termin -> 409, kein Termin und keine neue Terminart', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $t2 = plSingleGroupType($world, $world['g2'], 'G2');
+            $existing = apiRequest('POST', 'appointments', ['token' => apiToken('admin'), 'body' => [
+                'title' => 'PL-Bestand', 'date' => '2031-06-14', 'start_time' => '19:30', 'type_id' => $t2,
+            ]]);
+            assertStatus(201, $existing);
+            $world['appts'][] = (int) $existing['body']['id'];
+
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1'], $world['g2']]]);
+            $o = $d['options'][1]['id'];
+
+            $preview = plPreview($d['id'], [['group_id' => $world['g2'], 'option_id' => $o, 'type_id' => $t2]]);
+            assertStatus(200, $preview);
+            assertSame(1, count($preview['body']['data']['items'][0]['conflicts']));
+
+            $name = "PL neu {$world['suffix']}";
+            $res = plClose($d['id'], [
+                ['group_id' => $world['g1'], 'option_id' => $o, 'new_type' => ['type_name' => $name], 'title' => 'PL-G1'],
+                ['group_id' => $world['g2'], 'option_id' => $o, 'type_id' => $t2, 'title' => 'PL-G2'],
+            ]);
+            assertStatus(409, $res);
+            assertSame(1, count($res['body']['conflicts']));
+            assertSame($world['g2'], $res['body']['conflicts'][0]['group_id']);
+            assertSame(0, plCountLike('appointments', 'title', 'PL-G_'));
+            assertSame(0, plCountLike('appointment_types', 'type_name', $name));
+            assertSame('open', plApi('admin', 'GET', ['id' => $d['id']])['body']['data']['status']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: Vorschlag ohne Uhrzeit -> 400 ohne start_time, 201 mit', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world);
+            $untimed = $d['options'][0];
+            assertSame(null, $untimed['start_time']);
+            $item = ['group_id' => null, 'option_id' => $untimed['id'], 'type_id' => $world['type'], 'title' => 'PL-Probe'];
+
+            $preview = plPreview($d['id'], [$item]);
+            assertStatus(200, $preview);
+            assertSame(true, $preview['body']['data']['items'][0]['needs_start_time']);
+            assertSame(null, $preview['body']['data']['items'][0]['conflicts']);
+
+            assertStatus(400, plClose($d['id'], [$item]));
+            assertSame(0, plCountLike('appointments', 'title', 'PL-Probe'));
+
+            $res = plClose($d['id'], [$item + ['start_time' => '18:15']]);
+            assertStatus(201, $res);
+            $appt = plAppointment($res['body']['appointments'][0]['appointment_id']);
+            assertSame('2031-06-12', $appt['date']);
+            assertSame('18:15', substr($appt['start_time'], 0, 5));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: Mitglied nach der Stimme aus der Gruppe -> Vorschau not_expected, keine Zusage', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plSetTypeResponses($world['type'], 1);
+            $d = plOpenPoll($world);
+            $o = $d['options'][1]['id'];
+            plInsertVote($d['id'], $world['a'], $world['g1'], 0, [$o]);
+            plInsertVote($d['id'], $world['b'], $world['g2'], 0, [$o]);
+            plSetMemberGroups($world['a'], []);
+
+            $item = ['group_id' => null, 'option_id' => $o, 'type_id' => $world['type'], 'title' => 'PL-Probe'];
+            $preview = plPreview($d['id'], [$item]);
+            assertStatus(200, $preview);
+            $p = $preview['body']['data']['items'][0];
+            assertSame([$world['b']], array_column($p['expected_yes'], 'member_id'));
+            assertSame([$world['a']], array_column($p['not_expected'], 'member_id'));
+            assertSame(['member_id', 'name', 'surname'], array_keys($p['not_expected'][0]));
+            assertSame(true, $p['responses_possible']);
+            assertSame([], $p['conflicts']);
+            assertSame(false, $p['needs_start_time']);
+
+            $res = plClose($d['id'], [$item], true);
+            assertStatus(201, $res);
+            assertSame([$world['b'] => 'yes'], plResponses($res['body']['appointments'][0]['appointment_id']));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls close: danach vote -> 410, PUT -> 409, Vorschau -> 409', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $o = $d['options'][1]['id'];
+            $item = ['group_id' => null, 'option_id' => $o, 'type_id' => $world['type'], 'title' => 'PL-Probe'];
+            assertStatus(201, plClose($d['id'], [$item]));
+            assertStatus(410, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o])));
+            assertStatus(409, plApi('admin', 'PUT', ['id' => $d['id']], plBody($world, ['revision' => $d['revision']])));
+            assertStatus(409, plPreview($d['id'], [$item]));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
 test('Aufraeumen polls_api: keine Testreste', function () {
     $prefix = plPrefix();
     $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}polls WHERE title IN ('Probenwochenende', 'Neuer Titel')");
     assertSame(0, (int) $stmt->fetchColumn(), 'Abstimmungen aus den Tests übrig');
     $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}member_groups WHERE group_name LIKE 'PL% %'");
     assertSame(0, (int) $stmt->fetchColumn(), 'Testgruppen übrig');
+    $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}appointment_types WHERE type_name LIKE 'PL %'");
+    assertSame(0, (int) $stmt->fetchColumn(), 'Test-Terminarten übrig');
+    $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}appointments WHERE title LIKE 'PL-%'");
+    assertSame(0, (int) $stmt->fetchColumn(), 'Testtermine übrig');
 });

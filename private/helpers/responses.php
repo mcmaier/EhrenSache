@@ -435,6 +435,28 @@ function responsesFetchExpected($db, $database, int $appointmentId): array
  */
 function responsesFetchExpectedFor($db, $database, int $typeId, string $date): array
 {
+    $prefix = $database->table('');
+
+    return responsesFetchExpectedFrom($db, $database, $date,
+        "{$prefix}appointment_type_groups atg", 'atg.type_id = ?', [$typeId]);
+}
+
+/**
+ * Wie responsesFetchExpectedFor(), fuer eine Terminart, die es noch nicht gibt
+ * und die genau diese eine Gruppe haben wird (Abschluss einer Terminabstimmung
+ * je Gruppe mit neu anzulegender Terminart, FI-26). Dieselbe Regel.
+ */
+function responsesFetchExpectedForGroup($db, $database, int $groupId, string $date): array
+{
+    return responsesFetchExpectedFrom($db, $database, $date,
+        '(SELECT CAST(? AS SIGNED) AS group_id) atg', '1 = 1', [$groupId]);
+}
+
+/**
+ * Gemeinsame Abfrage der Erwarteten. $source liefert die Gruppen als atg.group_id.
+ */
+function responsesFetchExpectedFrom($db, $database, string $date, string $source, string $where, array $params): array
+{
     // Das Datum geht als Literal in die Abfrage (die Aktivitaetsregel nutzt es
     // mehrfach), deshalb strikt auf YYYY-MM-DD geprueft -- wie memberIsActiveOn().
     $parsed = DateTime::createFromFormat('!Y-m-d', $date);
@@ -449,14 +471,14 @@ function responsesFetchExpectedFor($db, $database, int $typeId, string $date): a
 
     $stmt = $db->prepare("
         SELECT m.member_id, m.name, m.surname, g.group_id, g.group_name
-        FROM {$prefix}appointment_type_groups atg
+        FROM {$source}
         JOIN {$assignments} mga ON mga.group_id = atg.group_id AND {$activeOn}
         JOIN {$prefix}member_groups g ON g.group_id = mga.group_id
         JOIN {$prefix}members m ON m.member_id = mga.member_id AND {$activity}
-        WHERE atg.type_id = ?
+        WHERE {$where}
         ORDER BY g.group_name, m.surname, m.name
     ");
-    $stmt->execute([$typeId]);
+    $stmt->execute($params);
 
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }

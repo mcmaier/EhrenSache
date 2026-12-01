@@ -232,3 +232,80 @@ function pollLoadGroups(PDO $db, $database, int $pollId): array
 
     return $groups;
 }
+
+/**
+ * Terminarten, deren Gruppen genau [$groupId] sind: die einzigen, die beim
+ * Abschluss je Gruppe zur Wahl stehen (Spec 4.4, sperren statt warnen).
+ *
+ * @param Database $database
+ * @return list<array{id: int, name: string}>
+ */
+function pollExactTypeChoices(PDO $db, $database, int $groupId): array
+{
+    $prefix = $database->table('');
+    $stmt = $db->prepare("SELECT t.type_id, t.type_name
+                          FROM {$prefix}appointment_types t
+                          JOIN {$prefix}appointment_type_groups atg ON atg.type_id = t.type_id
+                          GROUP BY t.type_id, t.type_name
+                          HAVING COUNT(*) = 1 AND MIN(atg.group_id) = ?
+                          ORDER BY t.type_name, t.type_id");
+    $stmt->execute([$groupId]);
+
+    $types = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $types[] = ['id' => (int) $row['type_id'], 'name' => (string) $row['type_name']];
+    }
+
+    return $types;
+}
+
+/**
+ * Wer den Vorschlag im Geltungsbereich angekreuzt hat (gemeinsam: 0, je Gruppe: die Gruppe).
+ *
+ * @param Database $database
+ * @return list<array{member_id: int, name: string, surname: string}>
+ */
+function pollChoosers(PDO $db, $database, int $pollId, int $optionId, int $scope): array
+{
+    $prefix = $database->table('');
+    $stmt = $db->prepare("SELECT DISTINCT m.member_id, m.name, m.surname
+                          FROM {$prefix}poll_votes v
+                          JOIN {$prefix}poll_vote_choices c ON c.vote_id = v.vote_id AND c.option_id = ?
+                          JOIN {$prefix}members m ON m.member_id = v.member_id
+                          WHERE v.poll_id = ? AND v.scope_group_id = ?
+                          ORDER BY m.surname, m.name, m.member_id");
+    $stmt->execute([$optionId, $pollId, $scope]);
+
+    $out = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $out[] = ['member_id' => (int) $row['member_id'], 'name' => (string) $row['name'], 'surname' => (string) $row['surname']];
+    }
+
+    return $out;
+}
+
+/**
+ * Teilt die Ankreuzer in erwartete (werden Zusagen) und nicht erwartete.
+ *
+ * @param list<array{member_id: int, name: string, surname: string}> $choosers
+ * @param array<int, array> $expectedRows Zeilen aus responsesFetchExpectedFor() (Dubletten erlaubt)
+ * @return array{0: list<array>, 1: list<array>}
+ */
+function pollSplitExpected(array $choosers, array $expectedRows): array
+{
+    $expected = [];
+    foreach ($expectedRows as $row) {
+        $expected[(int) $row['member_id']] = true;
+    }
+    $yes = [];
+    $not = [];
+    foreach ($choosers as $member) {
+        if (isset($expected[$member['member_id']])) {
+            $yes[] = $member;
+        } else {
+            $not[] = $member;
+        }
+    }
+
+    return [$yes, $not];
+}

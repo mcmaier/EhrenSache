@@ -12,9 +12,12 @@
 declare(strict_types=1);
 
 /**
- * Terminabstimmung (FI-26), Verwaltung: Liste, Detail, Anlegen, Bearbeiten, Löschen.
+ * Terminabstimmung (FI-26), Verwaltung: Liste, Detail, Anlegen, Bearbeiten, Löschen,
+ * Vorschau und Abschluss mit Übernahme in Termine.
  * Admin und Manager; Session und Bearer-Token. Die Fachlogik steht in helpers/polls.php.
  */
+
+require_once __DIR__ . '/../helpers/appointment_create.php';   // appointmentCheck(), appointmentCreate()
 
 function pollsRespond(int $status, array $body): void
 {
@@ -391,6 +394,364 @@ function pollsDelete(PDO $db, $database, int $id): void
     pollsRespond(200, ['success' => true]);
 }
 
+/**
+ * Einträge eines Abschlusses (oder seiner Vorschau) prüfen.
+ *
+ * Gemeinsam: genau ein Eintrag ohne Gruppe mit der Terminart der Abstimmung.
+ * Je Gruppe: höchstens ein Eintrag je Gruppe der Abstimmung, Terminart nur aus
+ * pollExactTypeChoices() oder neu (new_type). In der Vorschau darf die
+ * Terminart je Gruppe fehlen, new_type wird dort nicht ausgewertet.
+ * Der Beginn kommt aus dem Vorschlag; nur ohne Uhrzeit im Vorschlag zählt start_time.
+ *
+ * @return list<array{group_id: ?int, option_id: int, date: string, start_time: ?string, end_time: ?string,
+ *                    type_id: ?int, new_type: ?string, type_choices: list<array{id: int, name: string}>,
+ *                    title: mixed, location: mixed}>
+ */
+function pollsCloseItems(PDO $db, $database, array $poll, $raw, bool $preview): array
+{
+    if (!is_array($raw) || $raw === [] || !array_is_list($raw)) {
+        throw new InvalidArgumentException('Bitte wähle mindestens einen Termin aus.');
+    }
+    $joint = $poll['mode'] === 'joint';
+    if ($joint && count($raw) !== 1) {
+        throw new InvalidArgumentException('Eine gemeinsame Abstimmung ergibt genau einen Termin.');
+    }
+
+    $options = [];
+    foreach (pollLoadOptions($db, $database, (int) $poll['poll_id']) as $option) {
+        $options[$option['id']] = $option;
+    }
+    $groups = [];
+    foreach (pollLoadGroups($db, $database, (int) $poll['poll_id']) as $group) {
+        $groups[$group['id']] = $group['name'];
+    }
+
+    $jointChoices = [];
+    if ($joint && $poll['type_id'] !== null) {
+        $stmt = $db->prepare('SELECT type_id, type_name FROM ' . $database->table('appointment_types') . ' WHERE type_id = ?');
+        $stmt->execute([(int) $poll['type_id']]);
+        if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $jointChoices = [['id' => (int) $row['type_id'], 'name' => (string) $row['type_name']]];
+        }
+    }
+
+    $seen  = [];
+    $items = [];
+    foreach ($raw as $entry) {
+        if (!is_array($entry)) {
+            throw new InvalidArgumentException('Ungültiger Eintrag.');
+        }
+
+        $groupId = null;
+        if ($joint) {
+            if (($entry['group_id'] ?? null) !== null) {
+                throw new InvalidArgumentException('Bei einer gemeinsamen Abstimmung gehört der Termin keiner einzelnen Gruppe.');
+            }
+        } else {
+            $groupId = pollsId($entry['group_id'] ?? null);
+            if ($groupId === null || !isset($groups[$groupId])) {
+                throw new InvalidArgumentException('Bitte wähle eine Gruppe dieser Abstimmung.');
+            }
+            if (isset($seen[$groupId])) {
+                throw new InvalidArgumentException('Je Gruppe ist höchstens ein Termin möglich.');
+            }
+            $seen[$groupId] = true;
+        }
+
+        $optionId = pollsId($entry['option_id'] ?? null);
+        if ($optionId === null || !isset($options[$optionId])) {
+            throw new InvalidArgumentException('Bitte wähle einen Vorschlag dieser Abstimmung.');
+        }
+        $option = $options[$optionId];
+
+        $rawType = $entry['type_id'] ?? null;
+        $hasNew  = ($entry['new_type'] ?? null) !== null;
+        $typeId  = null;
+        $newType = null;
+        if ($joint) {
+            if ($jointChoices === []) {
+                throw new InvalidArgumentException('Die Terminart der Abstimmung gibt es nicht mehr.');
+            }
+            if ($hasNew || ($rawType !== null && pollsId($rawType) !== $jointChoices[0]['id'])) {
+                throw new InvalidArgumentException('Eine gemeinsame Abstimmung übernimmt ihre eigene Terminart.');
+            }
+            $typeId  = $jointChoices[0]['id'];
+            $choices = $jointChoices;
+        } else {
+            $choices = pollExactTypeChoices($db, $database, $groupId);
+            if ($hasNew && !$preview) {
+                if ($rawType !== null) {
+                    throw new InvalidArgumentException('Bitte wähle entweder eine Terminart oder lege eine neue an.');
+                }
+                $name = is_array($entry['new_type']) && is_string($entry['new_type']['type_name'] ?? null)
+                    ? trim($entry['new_type']['type_name']) : '';
+                if ($name === '' || mb_strlen($name, 'UTF-8') > 100) {
+                    throw new InvalidArgumentException('Bitte gib für die neue Terminart einen Namen mit höchstens 100 Zeichen an.');
+                }
+                $newType = $name;
+            } elseif ($rawType !== null) {
+                $typeId = pollsId($rawType);
+                if ($typeId === null || !in_array($typeId, array_column($choices, 'id'), true)) {
+                    throw new InvalidArgumentException('Zur Wahl stehen nur Terminarten, deren Gruppen genau diese eine Gruppe sind.');
+                }
+            } elseif (!$preview) {
+                throw new InvalidArgumentException('Bitte wähle eine Terminart oder lege eine neue an.');
+            }
+        }
+
+        $start = $option['start_time'] ?? pollTime($entry['start_time'] ?? null);
+
+        $title = $entry['title'] ?? null;
+        if ($title === null) {
+            $title = $joint ? $poll['title'] : $poll['title'] . ' ' . $groups[$groupId];
+        }
+
+        $items[] = [
+            'group_id'     => $groupId,
+            'option_id'    => $optionId,
+            'date'         => $option['date'],
+            'start_time'   => $start,
+            'end_time'     => $option['end_time'],
+            'type_id'      => $typeId,
+            'new_type'     => $newType,
+            'type_choices' => $choices,
+            'title'        => $title,
+            'location'     => $entry['location'] ?? null,
+        ];
+    }
+
+    return $items;
+}
+
+/** Felder für appointmentCheck()/appointmentCreate() aus einem geprüften Eintrag. */
+function pollsAppointmentFields(array $item): array
+{
+    return [
+        'title'       => $item['title'],
+        'date'        => $item['date'],
+        'start_time'  => $item['start_time'],
+        'description' => null,
+        'type_id'     => $item['type_id'],
+        'location'    => $item['location'],
+        'end_time'    => $item['end_time'],
+    ];
+}
+
+/** Lädt die Abstimmung (optional gesperrt); antwortet 404 bzw. 409 und liefert null. */
+function pollsLoadOpenForClose(PDO $db, $database, int $id, bool $lock): ?array
+{
+    $stmt = $db->prepare('SELECT * FROM ' . $database->table('polls') . ' WHERE poll_id = ?' . ($lock ? ' FOR UPDATE' : ''));
+    $stmt->execute([$id]);
+    $poll = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$poll) {
+        pollsRespond(404, ['success' => false, 'message' => 'Abstimmung nicht gefunden']);
+        return null;
+    }
+    if ($poll['status'] === 'closed') {
+        pollsRespond(409, ['success' => false, 'code' => 'POLL_CLOSED', 'message' => 'Die Abstimmung ist bereits abgeschlossen.']);
+        return null;
+    }
+
+    return $poll;
+}
+
+/** responses_enabled der Terminart; null, wenn es sie nicht gibt. */
+function pollsTypeResponsesEnabled(PDO $db, $database, int $typeId): ?bool
+{
+    $stmt = $db->prepare('SELECT responses_enabled FROM ' . $database->table('appointment_types') . ' WHERE type_id = ?');
+    $stmt->execute([$typeId]);
+    $value = $stmt->fetchColumn();
+
+    return $value === false ? null : (int) $value === 1;
+}
+
+/**
+ * GET polls&id=N&preview=close&items=<json>: je Eintrag Terminarten zur Wahl,
+ * künftige Zusagen, „abgestimmt, aber nicht erwartet“ und Dubletten.
+ */
+function pollsClosePreview(PDO $db, $database, int $id): void
+{
+    $raw = json_decode((string) ($_GET['items'] ?? ''), true);
+    $poll = pollsLoadOpenForClose($db, $database, $id, false);
+    if ($poll === null) {
+        return;
+    }
+    try {
+        $items = pollsCloseItems($db, $database, $poll, $raw, true);
+    } catch (InvalidArgumentException $e) {
+        pollsRespond(400, ['success' => false, 'message' => $e->getMessage()]);
+        return;
+    }
+
+    $out = [];
+    foreach ($items as $item) {
+        $scope    = $item['group_id'] ?? 0;
+        $choosers = pollChoosers($db, $database, $id, $item['option_id'], $scope);
+        $expected = $item['type_id'] !== null
+            ? responsesFetchExpectedFor($db, $database, $item['type_id'], $item['date'])
+            : responsesFetchExpectedForGroup($db, $database, $item['group_id'], $item['date']);
+        [$yes, $not] = pollSplitExpected($choosers, $expected);
+
+        $needsStart = $item['start_time'] === null;
+        $conflicts  = null;
+        if (!$needsStart) {
+            $conflicts = [];
+            if ($item['type_id'] !== null) {   // eine neue Terminart hat noch keine Termine
+                $check = appointmentCheck($db, $database, pollsAppointmentFields($item));
+                if (!$check['ok'] && $check['status'] === 409) {
+                    $conflicts[] = $check['body'];
+                } elseif (!$check['ok']) {
+                    pollsRespond($check['status'], ['success' => false] + $check['body']);
+                    return;
+                }
+            }
+        }
+
+        $out[] = [
+            'group_id'           => $item['group_id'],
+            'option_id'          => $item['option_id'],
+            'type_id'            => $item['type_id'],
+            'type_choices'       => $item['type_choices'],
+            'expected_yes'       => $yes,
+            'not_expected'       => $not,
+            'conflicts'          => $conflicts,
+            'responses_possible' => $item['type_id'] === null
+                ? true   // eine neue Terminart entsteht mit Rückmeldung, wenn Zusagen übernommen werden
+                : (bool) pollsTypeResponsesEnabled($db, $database, $item['type_id']),
+            'needs_start_time'   => $needsStart,
+        ];
+    }
+
+    pollsRespond(200, ['success' => true, 'data' => ['items' => $out]]);
+}
+
+/**
+ * POST polls&id=N {action: 'close', take_responses, items}: legt in einer
+ * Transaktion die Termine an (vorher fehlende Terminarten), optional die
+ * Zusagen, und schließt die Abstimmung. Ein Fehler -- nichts entsteht.
+ */
+function pollsClose(PDO $db, $database, int $id, array $data, int $userId): void
+{
+    $take = $data['take_responses'] ?? false;
+    if (!is_bool($take)) {
+        pollsRespond(400, ['success' => false, 'message' => 'take_responses muss wahr oder falsch sein.']);
+        return;
+    }
+    $prefix = $database->table('');
+
+    $db->beginTransaction();
+    try {
+        $poll = pollsLoadOpenForClose($db, $database, $id, true);
+        if ($poll === null) {
+            $db->rollBack();
+            return;
+        }
+        try {
+            $items = pollsCloseItems($db, $database, $poll, $data['items'] ?? null, false);
+        } catch (InvalidArgumentException $e) {
+            $db->rollBack();
+            pollsRespond(400, ['success' => false, 'message' => $e->getMessage()]);
+            return;
+        }
+
+        foreach ($items as $item) {
+            // Terminarten anlegen darf nur, wer es auch über appointment_types darf.
+            if ($item['new_type'] !== null && !isAdmin()) {
+                $db->rollBack();
+                pollsRespond(403, ['success' => false, 'message' => 'Nur Administratoren können eine Terminart anlegen.']);
+                return;
+            }
+            if ($take && $item['type_id'] !== null && !pollsTypeResponsesEnabled($db, $database, $item['type_id'])) {
+                $db->rollBack();
+                pollsRespond(400, ['success' => false,
+                    'message' => 'Die gewählte Terminart erlaubt keine Rückmeldungen, Zusagen lassen sich nicht übernehmen.']);
+                return;
+            }
+        }
+
+        // Fehlende Terminarten: Standardwerte wie POST appointment_types, Rückmeldung nach take_responses.
+        $settings   = responseTypeSettings((object) ['responses_enabled' => $take], RESPONSE_TYPE_DEFAULTS);
+        $insertType = $db->prepare("INSERT INTO {$prefix}appointment_types
+                                    (type_name, description, is_default, color,
+                                     responses_enabled, responses_names_visible,
+                                     responses_require_excuse, response_deadline_hours)
+                                    VALUES (?, NULL, 0, '#667eea', ?, ?, ?, ?)");
+        $linkType   = $db->prepare("INSERT INTO {$prefix}appointment_type_groups (type_id, group_id) VALUES (?, ?)");
+        foreach ($items as &$item) {
+            if ($item['new_type'] !== null) {
+                $insertType->execute([$item['new_type'], $settings['responses_enabled'], $settings['responses_names_visible'],
+                                      $settings['responses_require_excuse'], $settings['response_deadline_hours']]);
+                $item['type_id'] = (int) $db->lastInsertId();
+                $linkType->execute([$item['type_id'], $item['group_id']]);
+            }
+        }
+        unset($item);
+
+        // Erst alles prüfen, dann anlegen. Untereinander kollidieren die neuen
+        // Termine nicht: gemeinsam ist es einer, je Gruppe hat jede ihre Terminart.
+        $conflicts = [];
+        foreach ($items as $item) {
+            $check = appointmentCheck($db, $database, pollsAppointmentFields($item));
+            if ($check['ok']) {
+                continue;
+            }
+            if ($check['status'] !== 409) {
+                $db->rollBack();
+                pollsRespond($check['status'], ['success' => false] + $check['body']);
+                return;
+            }
+            $conflicts[] = ['group_id' => $item['group_id'], 'option_id' => $item['option_id']] + $check['body'];
+        }
+        if ($conflicts !== []) {
+            $db->rollBack();
+            pollsRespond(409, ['success' => false, 'code' => 'APPOINTMENT_CONFLICT',
+                'message' => 'Mindestens ein Termin dieser Art existiert bereits. Es wurde nichts angelegt.',
+                'conflicts' => $conflicts]);
+            return;
+        }
+
+        $now        = date('Y-m-d H:i:s');   // wie appointment_responses
+        $linkAppt   = $db->prepare("INSERT INTO {$prefix}poll_appointments (poll_id, appointment_id, group_id, option_id)
+                                    VALUES (?, ?, ?, ?)");
+        $insertYes  = $db->prepare("INSERT INTO {$prefix}appointment_responses
+                                    (appointment_id, member_id, status, comment, exception_id, exception_created,
+                                     status_changed_at, updated_at)
+                                    VALUES (?, ?, 'yes', NULL, NULL, 0, ?, ?)");
+        $created    = [];
+        foreach ($items as $item) {
+            $result = appointmentCreate($db, $database, pollsAppointmentFields($item), $userId > 0 ? $userId : null);
+            if (!$result['ok']) {
+                $db->rollBack();
+                pollsRespond($result['status'], ['success' => false] + $result['body']);
+                return;
+            }
+            $apptId = $result['id'];
+            $linkAppt->execute([$id, $apptId, $item['group_id'], $item['option_id']]);
+
+            if ($take) {
+                $choosers = pollChoosers($db, $database, $id, $item['option_id'], $item['group_id'] ?? 0);
+                [$yes]    = pollSplitExpected($choosers,
+                    responsesFetchExpectedFor($db, $database, $item['type_id'], $item['date']));
+                foreach ($yes as $member) {
+                    $insertYes->execute([$apptId, $member['member_id'], $now, $now]);
+                }
+            }
+            $created[] = ['appointment_id' => $apptId, 'group_id' => $item['group_id']];
+        }
+
+        $db->prepare("UPDATE {$prefix}polls SET status = 'closed', closed_at = ? WHERE poll_id = ?")
+           ->execute([gmdate('Y-m-d H:i:s'), $id]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    }
+
+    pollsRespond(201, ['success' => true, 'appointments' => $created]);
+}
+
 function handlePolls(PDO $db, $database, string $method, ?string $id, int $userId = 0): void
 {
     requireAdminOrManager();
@@ -415,10 +776,22 @@ function handlePolls(PDO $db, $database, string $method, ?string $id, int $userI
 
     switch ($method) {
         case 'GET':
+            if ($pollId !== null && ($_GET['preview'] ?? null) === 'close') {
+                pollsClosePreview($db, $database, $pollId);
+                return;
+            }
             $pollId === null ? pollsList($db, $database) : pollsDetail($db, $database, $pollId);
             return;
         case 'POST':
-            pollsCreate($db, $database, $data, $userId);
+            if ($pollId === null) {
+                pollsCreate($db, $database, $data, $userId);
+                return;
+            }
+            if (($data['action'] ?? null) !== 'close') {
+                pollsRespond(400, ['success' => false, 'message' => 'Unbekannte Aktion']);
+                return;
+            }
+            pollsClose($db, $database, $pollId, $data, $userId);
             return;
         case 'PUT':
             if ($pollId === null) {
