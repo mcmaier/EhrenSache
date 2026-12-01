@@ -78,6 +78,9 @@
                 <li class="nav-item" data-section="termine" data-feature="appointments">
                     <span>📅 Termine</span>
                 </li>                                                   
+                <li class="nav-item" data-section="abstimmungen" data-role="manager" data-feature="polls">
+                    <span>🗳️ Abstimmungen</span>
+                </li>
                 <li class="nav-item" data-section="anwesenheit" data-feature="attendance">
                     <span>✅ Anwesenheit</span>
                 </li>
@@ -469,7 +472,7 @@
                                     Terminabstimmung
                                 </label>
                                 <small class="input-hint">
-                                    Abstimmen ohne Konto über einen Link: Verwaltung legen Terminvorschläge
+                                    Abstimmen ohne Konto über einen Link: Admins und Manager legen Terminvorschläge
                                     an, Mitglieder wählen mit Name und Gruppe. Setzt die Terminplanung voraus.
                                 </small>
                             </div>
@@ -1076,6 +1079,65 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Terminabstimmung (FI-26) -->
+            <section class="content-section" id="abstimmungen" data-role="manager">
+                <div id="pollListPage">
+                    <div class="content-header">
+                        <h1>Terminabstimmungen</h1>
+                        <div class="header-actions">
+                            <button class="btn-secondary" type="button" data-action="polls-refresh">Aktualisieren</button>
+                            <button class="btn-add" type="button" data-action="polls-open-create">+ Neue Abstimmung</button>
+                        </div>
+                    </div>
+                    <p class="input-hint poll-intro">
+                        Mitglieder stimmen ohne Konto über einen Link ab, mit Name und Gruppe. Namen sieht
+                        nur die Verwaltung hier. Beim Abschließen entstehen Termine.
+                    </p>
+                    <div class="data-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Abstimmung</th>
+                                    <th>Art</th>
+                                    <th>Status</th>
+                                    <th>Stimmen</th>
+                                    <th>Erstellt</th>
+                                    <th>Aktionen</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pollList">
+                                <tr><td colspan="6" class="loading">Lade Daten...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="pollResultsPage" hidden>
+                    <div class="content-header">
+                        <h1 id="pollResultsHeading" tabindex="-1">Auswertung</h1>
+                        <div class="header-actions">
+                            <button class="btn-secondary" type="button" data-action="polls-back">Zurück zur Übersicht</button>
+                            <button class="btn-add" type="button" id="pollOpenClose" data-action="polls-open-close" hidden>Abschließen …</button>
+                        </div>
+                    </div>
+                    <p id="pollResultsMessage" class="loading" role="status"></p>
+                    <div id="pollResultsDetail" hidden>
+                        <p id="pollResultsStatus" class="poll-status"></p>
+                        <p id="pollResultsDescription" class="poll-description" hidden></p>
+                        <div id="pollLinkBox" class="form-group" hidden>
+                            <label for="pollLink">Abstimmungslink</label>
+                            <div class="poll-link">
+                                <input id="pollLink" type="url" readonly>
+                                <button class="btn-secondary" type="button" data-action="polls-copy-link">Kopieren</button>
+                            </div>
+                            <small class="input-hint">Wer den Link hat, kann abstimmen. Nur an die eigenen Mitglieder weitergeben.</small>
+                        </div>
+                        <div id="pollResultsAppointments" class="poll-appointments" hidden></div>
+                        <div id="pollResults"></div>
+                    </div>
+                </div>
+            </section>
 
             <!-- Anwesenheit Section -->
             <div class="content-section" id="anwesenheit">
@@ -1802,6 +1864,94 @@
             <div class="modal-footer">
                 <button class="btn-cancel" data-action="close-appointment-modal">Abbrechen</button>
                 <button class="btn-save" id="appointmentSaveBtn" data-action="save-appointment">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Terminabstimmung: Anlegen / Bearbeiten (FI-26) -->
+    <div class="modal" id="pollModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="pollModalTitle">Neue Abstimmung</h2>
+                <button class="close-modal" type="button" data-action="close-polls-modal" data-modal="pollModal">×</button>
+            </div>
+            <div class="modal-body">
+                <form id="pollForm" data-action-submit="polls-save">
+                    <div class="form-group">
+                        <label for="poll_title">Titel*</label>
+                        <input type="text" id="poll_title" required maxlength="120">
+                    </div>
+                    <div class="form-group">
+                        <label for="poll_description">Beschreibung</label>
+                        <textarea id="poll_description" rows="3" maxlength="2000"></textarea>
+                    </div>
+                    <fieldset class="form-group poll-fieldset">
+                        <legend>Wer stimmt ab?*</legend>
+                        <label class="checkbox-label">
+                            <input type="radio" name="poll_mode" value="joint" checked data-action-change="polls-mode-change">
+                            Gemeinsam: die Gruppen einer Terminart, ein Termin
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="radio" name="poll_mode" value="per_group" data-action-change="polls-mode-change">
+                            Je Gruppe: jede gewählte Gruppe bekommt ihren eigenen Termin
+                        </label>
+                        <div id="pollTypeBox" class="form-group">
+                            <label for="poll_type">Terminart*</label>
+                            <select id="poll_type"></select>
+                        </div>
+                        <div id="pollGroupsBox" class="poll-group-options" hidden></div>
+                    </fieldset>
+                    <fieldset class="form-group poll-fieldset">
+                        <legend>Vorschläge*</legend>
+                        <div id="pollOptions"></div>
+                        <button class="btn-secondary" type="button" id="pollAddOption" data-action="polls-add-option">+ Vorschlag</button>
+                        <small class="input-hint">Uhrzeiten sind optional. Ohne Uhrzeit wird der Beginn beim Abschließen abgefragt.</small>
+                    </fieldset>
+                    <div class="form-group">
+                        <label for="poll_visibility">Zwischenstand auf der Abstimmungsseite</label>
+                        <select id="poll_visibility">
+                            <option value="none">Nicht zeigen</option>
+                            <option value="counts">Nur Zahlen je Vorschlag</option>
+                        </select>
+                        <small class="input-hint">Namen erscheinen auf der Abstimmungsseite nie.</small>
+                    </div>
+                    <p class="input-hint">Der Link gilt bis Mitternacht nach dem letzten Vorschlagstag. Bearbeiten geht nur, solange keine Stimme vorliegt.</p>
+                    <p id="pollFormError" class="poll-error" role="alert"></p>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancel" type="button" data-action="close-polls-modal" data-modal="pollModal">Abbrechen</button>
+                <button class="btn-save" type="submit" form="pollForm" id="pollSaveBtn">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Terminabstimmung: Abschließen (FI-26) -->
+    <div class="modal" id="pollCloseModal">
+        <div class="modal-content poll-close-content">
+            <div class="modal-header">
+                <h2 id="pollCloseTitle">Abstimmung abschließen</h2>
+                <button class="close-modal" type="button" data-action="close-polls-modal" data-modal="pollCloseModal">×</button>
+            </div>
+            <div class="modal-body">
+                <p id="pollCloseIntro" class="input-hint"></p>
+                <div id="pollCloseItems"></div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="pollCloseTakeResponses" data-action-change="polls-preview-close">
+                        Stimmen als Zusagen übernehmen
+                    </label>
+                    <small class="input-hint">
+                        Wer den gewählten Vorschlag angekreuzt hat und von der Terminart erwartet wird, bekommt
+                        eine Zusage. Alle anderen bekommen keine Rückmeldung, auch keine Absage.
+                    </small>
+                    <small class="poll-error" id="pollCloseTakeBlocked" hidden></small>
+                </div>
+                <p id="pollCloseError" class="poll-error" role="alert"></p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancel" type="button" data-action="close-polls-modal" data-modal="pollCloseModal">Abbrechen</button>
+                <button class="btn-save" type="button" id="pollCloseSubmit" data-action="polls-submit-close">Termine anlegen und abschließen</button>
             </div>
         </div>
     </div>

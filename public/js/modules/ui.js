@@ -27,6 +27,7 @@ import { forgetPendingLoads, sharedLoad } from './pending_loads.js';
 import {renderSystemSettings} from './settings.js';
 import {loadImportLogs} from './import_export.js';
 import { isFeatureOn } from './features.js';
+import { applyFeatureVisibility } from './features.js';
 
 // ============================================
 // UI
@@ -715,6 +716,11 @@ export function updateUIForRole() {
     if (isAdmin) {
         initNavTabs();
     }
+
+    // Ein Element mit data-role UND data-feature (Menuepunkt Abstimmungen)
+    // haette die Rollenregel oben gerade wieder eingeblendet, obwohl seine
+    // Funktion aus ist.
+    applyFeatureVisibility();
 }
 
 /**
@@ -1055,6 +1061,12 @@ export async function loadAllData() {
             break;
         case 'termine':
             await showAppointmentSection();
+            break;
+        case 'abstimmungen':
+            if (isAdminOrManager && isFeatureOn('polls')) {
+                const { showPollSection } = await import('./polls.js');
+                await showPollSection();
+            }
             break;
         case 'anwesenheit':
             await showRecordsSection();

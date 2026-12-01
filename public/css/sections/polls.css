@@ -1,0 +1,165 @@
+/**
+ * EhrenSache - Anwesenheitserfassung fürs Ehrenamt
+ *
+ * Copyright (c) 2026 Martin Maier
+ *
+ * Dieses Programm ist freie Software unter der GNU Affero General
+ * Public License, Version 3 (AGPL-3.0). Siehe LICENSE für Details.
+ *
+ * Teile: Christian (chadam77), PR 13, überarbeitet 2026-12
+ */
+
+/* ============================================
+   TERMINABSTIMMUNG (FI-26) - Bereich und Dialoge im Dashboard
+   ============================================ */
+
+#abstimmungen [hidden],
+#pollModal [hidden],
+#pollCloseModal [hidden] {
+    display: none;
+}
+
+.poll-intro,
+.poll-status {
+    margin-bottom: var(--spacing-md);
+    color: var(--text-medium);
+}
+
+.poll-description {
+    margin-bottom: var(--spacing-md);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.poll-error {
+    color: var(--danger-color);
+}
+
+.poll-warning {
+    color: var(--warning-color);
+}
+
+/* Link zum Kopieren */
+.poll-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--spacing-sm);
+}
+
+.poll-link input {
+    width: 100%;
+    min-width: 0;
+}
+
+.poll-appointments {
+    margin-bottom: var(--spacing-lg);
+}
+
+.poll-appointments ul {
+    margin: var(--spacing-xs) 0 var(--spacing-sm) var(--spacing-lg);
+}
+
+/* Auswertung je Gruppe */
+.poll-group-result {
+    margin-bottom: var(--spacing-lg);
+}
+
+.poll-group-result h3 small {
+    color: var(--text-light);
+    font-weight: 400;
+}
+
+.poll-results-table table {
+    min-width: max-content;
+}
+
+.poll-results-table td:not(:first-child),
+.poll-results-table tfoot td {
+    text-align: center;
+}
+
+.poll-results-table td.poll-yes {
+    color: var(--success-dark);
+    font-weight: 700;
+}
+
+.poll-results-table td.poll-no {
+    color: var(--text-light);
+}
+
+.poll-results-table tr.poll-no-vote td {
+    color: var(--text-light);
+    font-style: italic;
+}
+
+.poll-results-table tfoot td.poll-best {
+    color: var(--success-dark);
+    font-weight: 700;
+}
+
+/* Anlegen / Bearbeiten */
+.poll-fieldset {
+    min-width: 0;
+    border: 1px solid var(--border-light);
+    border-radius: 5px;
+    padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.poll-fieldset legend {
+    padding: 0 var(--spacing-xs);
+    font-weight: 500;
+}
+
+.poll-group-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs) var(--spacing-md);
+}
+
+.poll-option-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+}
+
+.poll-option-row label {
+    display: flex;
+    flex: 1 1 8rem;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.875rem;
+}
+
+/* Abschluss */
+.poll-close-item {
+    min-width: 0;
+    margin-bottom: var(--spacing-md);
+    border: 1px solid var(--border-light);
+    border-radius: 5px;
+    padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.poll-close-item legend {
+    padding: 0 var(--spacing-xs);
+    font-weight: 600;
+}
+
+.poll-item-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--spacing-sm) var(--spacing-md);
+    margin: var(--spacing-sm) 0;
+}
+
+.poll-item-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.875rem;
+}
+
+.poll-close-item p {
+    margin: var(--spacing-xs) 0;
+}

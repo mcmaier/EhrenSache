@@ -1,0 +1,890 @@
+/**
+ * EhrenSache - Anwesenheitserfassung fürs Ehrenamt
+ *
+ * Copyright (c) 2026 Martin Maier
+ *
+ * Dieses Programm ist freie Software unter der GNU Affero General
+ * Public License, Version 3 (AGPL-3.0). Siehe LICENSE für Details.
+ *
+ * Teile: Christian (chadam77), PR 13, überarbeitet 2026-12
+ */
+
+// ============================================
+// TERMINABSTIMMUNG (FI-26) - Verwaltung im Dashboard
+// ============================================
+// Liste, Anlegen/Bearbeiten, Auswertung je Gruppe mit Namen und Abschluss zu
+// Terminen. Mitglieder stimmen auf der öffentlichen Seite abstimmung.html ab;
+// der Link traegt das Token im Fragment (abstimmung.html#<token>).
+//
+// Geladen wird das Modul erst beim Oeffnen des Bereichs (ui.js, loadAllData).
+// Neue Terminarten beim Abschluss darf nur ein Admin anlegen (wie
+// POST appointment_types); Managern zeigt der Dialog stattdessen einen Hinweis.
+
+import { apiCall, isAdmin } from './api.js';
+import { showToast, showConfirm, invalidateCache, refreshYearFilters } from './ui.js';
+import { escapeHtml } from './utils.js';
+import { registerActions } from './actions.js';
+import { formatPollDate, formatPollOption } from '../poll_dates.js';
+
+const MAX_OPTIONS = 50;
+const STATE_LABELS = {
+    open:   ['Offen', 'status-approved'],
+    ended:  ['Beendet', 'status-pending'],
+    closed: ['Abgeschlossen', 'type-badge'],
+};
+
+let view = null;
+let listData = { polls: [], groups: [], types: [] };
+let current = null;     // Detail der geoeffneten Auswertung
+let editing = null;     // Detail beim Bearbeiten, null beim Anlegen
+let closing = null;     // Zustand des Abschlussdialogs
+let listSeq = 0;
+let detailSeq = 0;
+let previewSeq = 0;
+let busy = false;
+
+function byId(id) {
+    return document.getElementById(id);
+}
+
+function initView() {
+    if (view) {
+        return;
+    }
+    view = {
+        listPage: byId('pollListPage'),
+        list: byId('pollList'),
+        resultsPage: byId('pollResultsPage'),
+        heading: byId('pollResultsHeading'),
+        message: byId('pollResultsMessage'),
+        detail: byId('pollResultsDetail'),
+        status: byId('pollResultsStatus'),
+        description: byId('pollResultsDescription'),
+        linkBox: byId('pollLinkBox'),
+        link: byId('pollLink'),
+        appointments: byId('pollResultsAppointments'),
+        results: byId('pollResults'),
+        openClose: byId('pollOpenClose'),
+        modal: byId('pollModal'),
+        modalTitle: byId('pollModalTitle'),
+        title: byId('poll_title'),
+        descriptionInput: byId('poll_description'),
+        typeBox: byId('pollTypeBox'),
+        type: byId('poll_type'),
+        groupsBox: byId('pollGroupsBox'),
+        options: byId('pollOptions'),
+        addOption: byId('pollAddOption'),
+        visibility: byId('poll_visibility'),
+        formError: byId('pollFormError'),
+        save: byId('pollSaveBtn'),
+        closeModal: byId('pollCloseModal'),
+        closeIntro: byId('pollCloseIntro'),
+        closeItems: byId('pollCloseItems'),
+        take: byId('pollCloseTakeResponses'),
+        takeBlocked: byId('pollCloseTakeBlocked'),
+        closeError: byId('pollCloseError'),
+        closeSubmit: byId('pollCloseSubmit'),
+    };
+}
+
+/** Zeitstempel in UTC ("JJJJ-MM-TT HH:MM:SS") als Datum in Ortszeit. */
+function formatUtcDate(value) {
+    if (!value) {
+        return '–';
+    }
+    const d = new Date(String(value).replace(' ', 'T') + 'Z');
+    return Number.isNaN(d.getTime()) ? '–' : d.toLocaleDateString('de-DE', {
+        day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin'
+    });
+}
+
+function stateBadge(state) {
+    const [label, css] = STATE_LABELS[state] ?? [state, 'type-badge'];
+    return `<span class="status-badge ${css}">${escapeHtml(label)}</span>`;
+}
+
+/** Oeffentlicher Link, aufgebaut wie der PWA-Link (devices.js). */
+function pollLink(token) {
+    const base = window.location.origin + window.location.pathname.replace('index.html', '');
+    return base + 'abstimmung.html#' + token;
+}
+
+// ============================================
+// LISTE
+// ============================================
+
+export async function showPollSection() {
+    initView();
+    showList();
+    await loadList();
+}
+
+function showList() {
+    ++detailSeq;
+    current = null;
+    view.resultsPage.hidden = true;
+    view.listPage.hidden = false;
+}
+
+async function loadList() {
+    const seq = ++listSeq;
+    const result = await apiCall('polls');
+    if (seq !== listSeq) {
+        return;
+    }
+    if (!result?.success) {
+        view.list.innerHTML = `<tr><td colspan="6" class="loading">${escapeHtml(result?.message || 'Die Abstimmungen konnten nicht geladen werden.')}</td></tr>`;
+        return;
+    }
+    listData = result.data;
+    renderList();
+}
+
+function renderList() {
+    const polls = listData.polls ?? [];
+    if (!polls.length) {
+        view.list.innerHTML = '<tr><td colspan="6" class="loading">Noch keine Abstimmung angelegt.</td></tr>';
+        return;
+    }
+    view.list.innerHTML = polls.map(poll => {
+        const id = Number(poll.id);
+        const editable = poll.status === 'open' && Number(poll.votes) === 0;
+        return `
+            <tr>
+                <td><strong>${escapeHtml(poll.title)}</strong></td>
+                <td>${poll.mode === 'per_group' ? 'Je Gruppe' : 'Gemeinsam'}</td>
+                <td>${stateBadge(poll.state)}</td>
+                <td>${Number(poll.votes)}</td>
+                <td>${escapeHtml(formatUtcDate(poll.created_at))}<br><small>${escapeHtml(poll.creator_name || '–')}</small></td>
+                <td class="actions-cell">
+                    <button class="action-btn btn-icon btn-view" data-action="polls-open-results" data-id="${id}" title="Auswertung">📊</button>
+                    ${editable ? `<button class="action-btn btn-icon btn-edit" data-action="polls-open-edit" data-id="${id}" title="Bearbeiten">✎</button>` : ''}
+                    <button class="action-btn btn-icon btn-delete" data-action="polls-delete" data-id="${id}" title="Löschen">🗑</button>
+                </td>
+            </tr>`;
+    }).join('');
+}
+
+async function deletePoll(id) {
+    const poll = (listData.polls ?? []).find(p => Number(p.id) === id) ?? current;
+    const title = poll?.title ?? 'Abstimmung';
+    const ok = await showConfirm(
+        `„${title}“ löschen? Alle Stimmen gehen verloren und der Link wird ungültig. Bereits entstandene Termine bleiben.`,
+        'Abstimmung löschen'
+    );
+    if (!ok) {
+        return;
+    }
+    const result = await apiCall('polls', 'DELETE', null, { id });
+    if (!result?.success) {
+        return;
+    }
+    showToast('Abstimmung gelöscht', 'success');
+    if (current && current.id === id) {
+        showList();
+    }
+    await loadList();
+}
+
+// ============================================
+// AUSWERTUNG
+// ============================================
+
+async function openResults(id) {
+    const seq = ++detailSeq;
+    view.listPage.hidden = true;
+    view.resultsPage.hidden = false;
+    view.heading.textContent = 'Auswertung';
+    view.detail.hidden = true;
+    view.openClose.hidden = true;
+    view.message.hidden = false;
+    view.message.textContent = 'Lade Auswertung …';
+    const result = await apiCall('polls', 'GET', null, { id });
+    if (seq !== detailSeq) {
+        return;
+    }
+    if (!result?.success) {
+        view.message.textContent = result?.message || 'Die Auswertung konnte nicht geladen werden.';
+        return;
+    }
+    current = result.data;
+    renderResults();
+    view.heading.focus();
+}
+
+function lastOptionDate(poll) {
+    return poll.options.reduce((max, o) => (o.date > max ? o.date : max), '');
+}
+
+/** Kreuze je Vorschlag in einer Gruppe. */
+function groupCounts(poll, group) {
+    const counts = new Map(poll.options.map(o => [o.id, 0]));
+    for (const member of group.members) {
+        for (const optionId of member.choices ?? []) {
+            if (counts.has(optionId)) {
+                counts.set(optionId, counts.get(optionId) + 1);
+            }
+        }
+    }
+    return counts;
+}
+
+function renderResults() {
+    const poll = current;
+    view.heading.textContent = 'Auswertung · ' + poll.title;
+    view.description.textContent = poll.description ?? '';
+    view.description.hidden = !poll.description;
+
+    const mode = poll.mode === 'per_group' ? 'je Gruppe' : 'gemeinsam';
+    const last = lastOptionDate(poll);
+    const stateText = {
+        open: `offen, Abstimmen bis einschließlich ${last ? formatPollDate(last) : '–'}`,
+        ended: 'beendet, Abstimmen nicht mehr möglich – Abschließen geht weiterhin',
+        closed: 'abgeschlossen',
+    }[poll.state] ?? poll.state;
+    view.status.textContent = `Abstimmung ${mode}, ${stateText}.`;
+
+    view.linkBox.hidden = poll.state !== 'open';
+    view.link.value = poll.state === 'open' ? pollLink(poll.token) : '';
+    view.openClose.hidden = poll.status === 'closed';
+
+    renderCreatedAppointments(poll);
+
+    if (!poll.groups.length) {
+        view.results.innerHTML = '<p class="input-hint">Keine Gruppe nimmt an dieser Abstimmung teil.</p>';
+    } else {
+        view.results.innerHTML = poll.groups.map(group => renderGroupTable(poll, group)).join('');
+    }
+    view.message.hidden = true;
+    view.detail.hidden = false;
+}
+
+function renderCreatedAppointments(poll) {
+    const list = poll.appointments ?? [];
+    if (!list.length) {
+        view.appointments.hidden = true;
+        view.appointments.innerHTML = '';
+        return;
+    }
+    const options = new Map(poll.options.map(o => [o.id, o]));
+    const groups = new Map(poll.groups.map(g => [g.id, g.name]));
+    const items = list.map(a => {
+        const option = options.get(a.option_id);
+        const when = option ? formatPollOption(option) : '–';
+        const group = a.group_id === null ? '' : ` · ${escapeHtml(groups.get(a.group_id) ?? 'Gruppe')}`;
+        return `<li>${escapeHtml(when)}${group}</li>`;
+    }).join('');
+    view.appointments.innerHTML = `<h3>Entstandene Termine</h3><ul>${items}</ul>
+        <p class="input-hint">Weitere Änderungen laufen über die Termine und deren Rückmeldungen.</p>`;
+    view.appointments.hidden = false;
+}
+
+function renderGroupTable(poll, group) {
+    const counts = groupCounts(poll, group);
+    const max = Math.max(0, ...counts.values());
+    const voted = group.members.filter(m => m.choices !== null).length;
+    const head = poll.options.map(o => `<th>${escapeHtml(formatPollOption(o))}</th>`).join('');
+    const rows = group.members.map(member => {
+        const name = `${escapeHtml(member.surname)}, ${escapeHtml(member.name)}`;
+        if (member.choices === null) {
+            return `<tr class="poll-no-vote"><td>${name}</td><td colspan="${poll.options.length}">keine Stimme</td></tr>`;
+        }
+        const chosen = new Set(member.choices);
+        const cells = poll.options.map(o => (chosen.has(o.id)
+            ? '<td class="poll-yes" title="kann">✓</td>'
+            : '<td class="poll-no">–</td>')).join('');
+        return `<tr><td>${name}</td>${cells}</tr>`;
+    }).join('');
+    const sums = poll.options.map(o => {
+        const n = counts.get(o.id);
+        return `<td class="${n > 0 && n === max ? 'poll-best' : ''}">${n}</td>`;
+    }).join('');
+    const empty = group.members.length
+        ? ''
+        : `<tr><td colspan="${poll.options.length + 1}" class="loading">Der Gruppe ist heute kein aktives Mitglied zugeordnet.</td></tr>`;
+    return `
+        <div class="poll-group-result">
+            <h3>${escapeHtml(group.name)} <small>${voted} von ${group.members.length} abgestimmt</small></h3>
+            <div class="data-table poll-results-table">
+                <table>
+                    <thead><tr><th>Mitglied</th>${head}</tr></thead>
+                    <tbody>${rows}${empty}</tbody>
+                    <tfoot><tr><th>Summe</th>${sums}</tr></tfoot>
+                </table>
+            </div>
+        </div>`;
+}
+
+function copyLink() {
+    const input = view.link;
+    if (!input?.value) {
+        return;
+    }
+    const fallback = () => {
+        input.select();
+        const ok = document.execCommand('copy');
+        showToast(ok ? 'Link kopiert' : 'Bitte den Link manuell kopieren', ok ? 'success' : 'warning');
+    };
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(input.value).then(() => showToast('Link kopiert', 'success'), fallback);
+    } else {
+        fallback();
+    }
+}
+
+// ============================================
+// ANLEGEN / BEARBEITEN
+// ============================================
+
+function selectedMode() {
+    return view.modal.querySelector('input[name="poll_mode"]:checked')?.value ?? 'joint';
+}
+
+function applyMode() {
+    const perGroup = selectedMode() === 'per_group';
+    view.typeBox.hidden = perGroup;
+    view.groupsBox.hidden = !perGroup;
+}
+
+function renderTypeSelect(selectedId) {
+    // Gemeinsam braucht eine Terminart mit Gruppen -- sonst stimmt niemand ab.
+    const types = (listData.types ?? []).filter(t => (t.group_ids ?? []).length > 0);
+    view.type.innerHTML = '<option value="">Bitte wählen …</option>' + types.map(t =>
+        `<option value="${Number(t.id)}"${Number(t.id) === selectedId ? ' selected' : ''}>${escapeHtml(t.name)}</option>`
+    ).join('');
+}
+
+function renderGroupChecks(selected) {
+    // Eingefrorene Gruppen einer bestehenden Abstimmung auch dann zeigen, wenn
+    // es sie unter dem Namen nicht mehr gibt.
+    const groups = new Map((listData.groups ?? []).map(g => [Number(g.id), g.name]));
+    for (const g of selected) {
+        if (!groups.has(g.id)) {
+            groups.set(g.id, g.name);
+        }
+    }
+    const ids = new Set(selected.map(g => g.id));
+    view.groupsBox.innerHTML = groups.size
+        ? [...groups].map(([id, name]) => `
+            <label class="checkbox-label">
+                <input type="checkbox" class="poll-group-check" value="${id}"${ids.has(id) ? ' checked' : ''}>
+                ${escapeHtml(name)}
+            </label>`).join('')
+        : '<p class="input-hint">Lege zuerst eine Gruppe an.</p>';
+}
+
+function optionRowHtml(option = {}) {
+    return `
+        <div class="poll-option-row">
+            <label>Tag*<input type="date" class="poll-option-date" required value="${escapeHtml(option.date ?? '')}"></label>
+            <label>Beginn<input type="time" class="poll-option-start" value="${escapeHtml(option.start_time ?? '')}"></label>
+            <label>Ende<input type="time" class="poll-option-end" value="${escapeHtml(option.end_time ?? '')}"></label>
+            <button class="btn-secondary poll-option-remove" type="button" data-action="polls-remove-option" title="Vorschlag entfernen">🗑</button>
+        </div>`;
+}
+
+function updateOptionControls() {
+    const rows = view.options.querySelectorAll('.poll-option-row');
+    view.addOption.disabled = rows.length >= MAX_OPTIONS;
+    rows.forEach(row => {
+        row.querySelector('.poll-option-remove').disabled = rows.length === 1;
+    });
+}
+
+function addOptionRow(option) {
+    view.options.insertAdjacentHTML('beforeend', optionRowHtml(option));
+    updateOptionControls();
+    return view.options.lastElementChild.querySelector('.poll-option-date');
+}
+
+function openEditor(poll = null) {
+    editing = poll;
+    view.modalTitle.textContent = poll ? 'Abstimmung bearbeiten' : 'Neue Abstimmung';
+    view.title.value = poll?.title ?? '';
+    view.descriptionInput.value = poll?.description ?? '';
+    const mode = poll?.mode ?? 'joint';
+    view.modal.querySelectorAll('input[name="poll_mode"]').forEach(r => { r.checked = r.value === mode; });
+    renderTypeSelect(poll?.type_id ?? null);
+    renderGroupChecks(poll && poll.mode === 'per_group' ? poll.groups.map(g => ({ id: g.id, name: g.name })) : []);
+    view.options.innerHTML = '';
+    for (const option of poll?.options ?? [{}]) {
+        addOptionRow(option);
+    }
+    view.visibility.value = poll?.visibility ?? 'none';
+    view.formError.textContent = '';
+    applyMode();
+    view.modal.classList.add('active');
+    view.title.focus();
+}
+
+async function openEditForId(id) {
+    const result = await apiCall('polls', 'GET', null, { id });
+    if (!result?.success) {
+        return;
+    }
+    // Stimmen zaehlt die Liste vollstaendig; die Auswertung kennt nur heutige Mitglieder.
+    const votes = Number((listData.polls ?? []).find(p => Number(p.id) === id)?.votes ?? 0);
+    if (result.data.status === 'closed' || votes > 0) {
+        showToast('Die Abstimmung hat schon Stimmen und lässt sich nicht mehr bearbeiten.', 'info');
+        await loadList();
+        return;
+    }
+    openEditor(result.data);
+}
+
+function collectForm() {
+    const options = [...view.options.querySelectorAll('.poll-option-row')].map(row => {
+        const option = { date: row.querySelector('.poll-option-date').value };
+        const start = row.querySelector('.poll-option-start').value;
+        const end = row.querySelector('.poll-option-end').value;
+        if (start) option.start_time = start;
+        if (end) option.end_time = end;
+        return option;
+    });
+    const data = {
+        title: view.title.value.trim(),
+        description: view.descriptionInput.value,
+        options,
+        mode: selectedMode(),
+        visibility: view.visibility.value,
+    };
+    if (data.mode === 'joint') {
+        data.type_id = view.type.value ? Number(view.type.value) : null;
+    } else {
+        data.group_ids = [...view.groupsBox.querySelectorAll('.poll-group-check:checked')].map(c => Number(c.value));
+    }
+    return data;
+}
+
+function validateForm(data) {
+    if (!data.title) return 'Bitte gib einen Titel an.';
+    if (data.options.some(o => !o.date)) return 'Bitte gib für jeden Vorschlag einen Tag an.';
+    if (data.options.some(o => o.end_time && !o.start_time)) return 'Ein Ende braucht einen Beginn.';
+    if (data.mode === 'joint' && !data.type_id) return 'Bitte wähle eine Terminart.';
+    if (data.mode === 'per_group' && !data.group_ids.length) return 'Bitte wähle mindestens eine Gruppe.';
+    return null;
+}
+
+async function savePoll() {
+    if (busy) {
+        return;
+    }
+    const data = collectForm();
+    const problem = validateForm(data);
+    if (problem) {
+        view.formError.textContent = problem;
+        return;
+    }
+    busy = true;
+    view.save.disabled = true;
+    view.formError.textContent = '';
+    try {
+        const poll = editing;
+        const result = poll
+            ? await apiCall('polls', 'PUT', { ...data, revision: poll.revision }, { id: poll.id }, { silentStatuses: [400, 409] })
+            : await apiCall('polls', 'POST', data, {}, { silentStatuses: [400] });
+        if (!result?.success) {
+            if (result?.reload || result?.code === 'POLL_LOCKED') {
+                view.modal.classList.remove('active');
+                showToast(result.message, 'warning');
+                await loadList();
+                return;
+            }
+            view.formError.textContent = result?.message || 'Die Abstimmung konnte nicht gespeichert werden.';
+            return;
+        }
+        view.modal.classList.remove('active');
+        showToast(poll ? 'Änderungen gespeichert' : 'Abstimmung angelegt – Link zum Kopieren in der Auswertung', 'success');
+        const id = poll ? poll.id : Number(result.id);
+        loadList();
+        await openResults(id);
+    } finally {
+        busy = false;
+        view.save.disabled = false;
+    }
+}
+
+// ============================================
+// ABSCHLIESSEN
+// ============================================
+
+/** Vorschlag mit den meisten Kreuzen in der Gruppe (bei Gleichstand der fruehere). */
+function bestOption(poll, groups) {
+    const counts = new Map(poll.options.map(o => [o.id, 0]));
+    for (const group of groups) {
+        for (const [id, n] of groupCounts(poll, group)) {
+            counts.set(id, counts.get(id) + n);
+        }
+    }
+    let best = poll.options[0]?.id ?? null;
+    for (const o of poll.options) {
+        if (counts.get(o.id) > counts.get(best)) best = o.id;
+    }
+    return best;
+}
+
+function openCloseDialog() {
+    if (!current || current.status === 'closed') {
+        return;
+    }
+    const poll = current;
+    const joint = poll.mode !== 'per_group';
+    const items = joint
+        ? [{ group_id: null, label: 'Gemeinsamer Termin', include: true, option_id: bestOption(poll, poll.groups),
+             type_id: poll.type_id, new_type: null, title: poll.title, start_time: '', location: '', preview: null }]
+        : poll.groups.map(g => ({ group_id: g.id, label: g.name, include: true, option_id: bestOption(poll, [g]),
+             type_id: null, new_type: null, title: `${poll.title} ${g.name}`, start_time: '', location: '', preview: null }));
+    closing = { poll, joint, items, conflicts: [] };
+    view.take.checked = false;
+    view.closeError.textContent = '';
+    view.closeIntro.textContent = joint
+        ? 'Wähle den Vorschlag, aus dem der Termin entsteht. Terminart ist die der Abstimmung.'
+        : 'Je Gruppe ein Vorschlag und eine Terminart, deren einzige Gruppe diese Gruppe ist. Gruppen ohne Häkchen bekommen keinen Termin.';
+    renderCloseItems();
+    view.closeModal.classList.add('active');
+    requestPreview();
+}
+
+function optionById(id) {
+    return closing.poll.options.find(o => o.id === id) ?? null;
+}
+
+/** Liest die Eingaben des Dialogs in den Zustand zurueck. */
+function syncCloseItems() {
+    view.closeItems.querySelectorAll('.poll-close-item').forEach(box => {
+        const item = closing.items[Number(box.dataset.index)];
+        const include = box.querySelector('.poll-item-include');
+        if (include) item.include = include.checked;
+        item.option_id = Number(box.querySelector('.poll-item-option').value);
+        const type = box.querySelector('.poll-item-type');
+        if (type) item.type_id = type.value ? Number(type.value) : null;
+        const newType = box.querySelector('.poll-item-new-type');
+        if (newType) item.new_type = newType.value;
+        item.title = box.querySelector('.poll-item-title').value;
+        const start = box.querySelector('.poll-item-start');
+        if (start) item.start_time = start.value;
+        item.location = box.querySelector('.poll-item-location').value;
+    });
+}
+
+function namesList(members) {
+    return members.map(m => `${escapeHtml(m.name)} ${escapeHtml(m.surname)}`).join(', ');
+}
+
+function typeAreaHtml(item, index) {
+    if (closing.joint) {
+        const type = (listData.types ?? []).find(t => Number(t.id) === item.type_id);
+        return `<p class="poll-item-type-name">Terminart: <strong>${escapeHtml(type?.name ?? 'Terminart der Abstimmung')}</strong></p>`;
+    }
+    const choices = item.preview?.type_choices ?? null;
+    if (choices === null) {
+        return '<p class="input-hint">Terminarten werden geladen …</p>';
+    }
+    if (choices.length) {
+        return `
+            <label>Terminart*
+                <select class="poll-item-type" data-action-change="polls-preview-close">
+                    <option value="">Bitte wählen …</option>
+                    ${choices.map(c => `<option value="${Number(c.id)}"${c.id === item.type_id ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+            </label>`;
+    }
+    if (item.new_type !== null) {
+        return `
+            <label>Neue Terminart (nur diese Gruppe)*
+                <input type="text" class="poll-item-new-type" maxlength="100" value="${escapeHtml(item.new_type)}">
+                <small class="input-hint">Entsteht beim Abschließen mit Standardwerten, später in der Terminartenverwaltung änderbar.</small>
+            </label>`;
+    }
+    if (isAdmin) {
+        return `
+            <div class="poll-item-type-missing">
+                <p class="input-hint">Es gibt keine Terminart, deren einzige Gruppe „${escapeHtml(item.label)}“ ist.</p>
+                <button class="btn-secondary" type="button" data-action="polls-create-type" data-index="${index}">Terminart anlegen</button>
+            </div>`;
+    }
+    return `<p class="poll-error">Es gibt keine Terminart, deren einzige Gruppe „${escapeHtml(item.label)}“ ist.
+        Ein Admin muss sie anlegen, bevor für diese Gruppe ein Termin entstehen kann.</p>`;
+}
+
+function previewInfoHtml(item) {
+    const p = item.preview;
+    if (!item.include || !p) {
+        return '';
+    }
+    const parts = [];
+    parts.push(p.expected_yes.length
+        ? `<p class="input-hint">Zusage beim Übernehmen (${p.expected_yes.length}): ${namesList(p.expected_yes)}</p>`
+        : '<p class="input-hint">Niemand, der erwartet wird, hat diesen Vorschlag angekreuzt.</p>');
+    if (p.not_expected.length) {
+        parts.push(`<p class="poll-warning">Abgestimmt, aber nicht erwartet – bekommen keine Zusage: ${namesList(p.not_expected)}</p>`);
+    }
+    if (p.type_id !== null && !p.responses_possible) {
+        parts.push('<p class="poll-warning">Diese Terminart erlaubt keine Rückmeldungen.</p>');
+    }
+    const conflicts = [...(p.conflicts ?? []),
+        ...closing.conflicts.filter(c => (c.group_id ?? null) === item.group_id)];
+    for (const c of conflicts) {
+        parts.push(`<p class="poll-error">${escapeHtml(c.message)}${c.hint ? ' – ' + escapeHtml(c.hint) : ''}</p>`);
+    }
+    return parts.join('');
+}
+
+function renderCloseItems() {
+    view.closeItems.innerHTML = closing.items.map((item, index) => {
+        const option = optionById(item.option_id);
+        const needsStart = option && !option.start_time;
+        const optionChoices = closing.poll.options.map(o =>
+            `<option value="${Number(o.id)}"${o.id === item.option_id ? ' selected' : ''}>${escapeHtml(formatPollOption(o))}</option>`
+        ).join('');
+        const include = closing.joint ? '' : `
+            <label class="checkbox-label">
+                <input type="checkbox" class="poll-item-include" data-action-change="polls-preview-close"${item.include ? ' checked' : ''}>
+                Termin für diese Gruppe anlegen
+            </label>`;
+        const fields = !item.include ? '' : `
+            <div class="poll-item-fields">
+                <label>Vorschlag*
+                    <select class="poll-item-option" data-action-change="polls-preview-close">${optionChoices}</select>
+                </label>
+                ${typeAreaHtml(item, index)}
+                <label>Titel*<input type="text" class="poll-item-title" value="${escapeHtml(item.title)}"></label>
+                ${needsStart ? `<label>Beginn* (der Vorschlag hat keine Uhrzeit)<input type="time" class="poll-item-start" required data-action-change="polls-preview-close" value="${escapeHtml(item.start_time)}"></label>` : ''}
+                <label>Ort<input type="text" class="poll-item-location" value="${escapeHtml(item.location)}"></label>
+            </div>`;
+        // Ausgelassene Gruppen behalten ihren Vorschlag, ohne dass er sichtbar ist.
+        const hiddenOption = item.include ? '' : `<select class="poll-item-option" hidden>${optionChoices}</select>
+            <input type="hidden" class="poll-item-title" value="${escapeHtml(item.title)}">
+            <input type="hidden" class="poll-item-location" value="${escapeHtml(item.location)}">`;
+        return `
+            <fieldset class="poll-close-item" data-index="${index}">
+                <legend>${escapeHtml(item.label)}</legend>
+                ${include}${fields}${hiddenOption}
+                ${previewInfoHtml(item)}
+            </fieldset>`;
+    }).join('');
+    updateTakeResponses();
+}
+
+/** Das Haekchen sperrt, sobald eine gewaehlte, bestehende Terminart keine Rueckmeldung erlaubt. */
+function updateTakeResponses() {
+    // Ohne type_id meldet die Vorschau responses_possible = true (neue Terminart
+    // entstuende mit Rueckmeldung) -- das sagt nichts ueber eine bestehende Art.
+    const blocked = closing.items.filter(item => item.include && item.preview
+        && item.preview.type_id !== null && item.preview.responses_possible === false);
+    view.take.disabled = blocked.length > 0;
+    if (blocked.length) {
+        view.take.checked = false;
+        view.takeBlocked.textContent = 'Nicht möglich: Die Terminart für '
+            + blocked.map(i => `„${i.label}“`).join(', ')
+            + ' erlaubt keine Rückmeldungen. Rückmeldung in der Terminartenverwaltung erlauben oder eine andere Terminart wählen.';
+    }
+    view.takeBlocked.hidden = !blocked.length;
+}
+
+function previewPayload() {
+    return closing.items.filter(item => item.include).map(item => {
+        const entry = { group_id: item.group_id, option_id: item.option_id };
+        if (!closing.joint && item.type_id !== null && item.new_type === null) entry.type_id = item.type_id;
+        const option = optionById(item.option_id);
+        if (option && !option.start_time && item.start_time) entry.start_time = item.start_time;
+        return entry;
+    });
+}
+
+async function requestPreview() {
+    if (!closing) {
+        return;
+    }
+    const payload = previewPayload();
+    const included = closing.items.filter(item => item.include);
+    if (!payload.length) {
+        renderCloseItems();
+        return;
+    }
+    const seq = ++previewSeq;
+    const result = await apiCall('polls', 'GET', null,
+        { id: closing.poll.id, preview: 'close', items: JSON.stringify(payload) }, { silentStatuses: [400, 409] });
+    if (seq !== previewSeq || !closing) {
+        return;
+    }
+    if (!result?.success) {
+        view.closeError.textContent = result?.message || 'Die Vorschau konnte nicht geladen werden.';
+        renderCloseItems();
+        return;
+    }
+    view.closeError.textContent = '';
+    let again = false;
+    result.data.items.forEach((preview, i) => {
+        const item = included[i];
+        item.preview = preview;
+        if (closing.joint) {
+            return;
+        }
+        const ids = preview.type_choices.map(c => c.id);
+        if (item.type_id !== null && !ids.includes(item.type_id)) {
+            item.type_id = null;
+        }
+        // Genau eine passende Terminart: vorbelegen und fuer sie neu pruefen
+        if (item.type_id === null && item.new_type === null && ids.length === 1) {
+            item.type_id = ids[0];
+            again = true;
+        }
+    });
+    renderCloseItems();
+    if (again) {
+        await requestPreview();
+    }
+}
+
+function onCloseChange() {
+    if (!closing) {
+        return;
+    }
+    syncCloseItems();
+    closing.conflicts = [];
+    renderCloseItems();
+    requestPreview();
+}
+
+function createTypeFor(index) {
+    if (!closing || !isAdmin) {
+        return;
+    }
+    syncCloseItems();
+    const item = closing.items[index];
+    if (!item) {
+        return;
+    }
+    item.type_id = null;
+    item.new_type = `Registerprobe ${item.label}`;
+    renderCloseItems();
+    view.closeItems.querySelector(`.poll-close-item[data-index="${index}"] .poll-item-new-type`)?.focus();
+    requestPreview();
+}
+
+function validateClose() {
+    const included = closing.items.filter(item => item.include);
+    if (!included.length) return 'Bitte wähle mindestens eine Gruppe, für die ein Termin entsteht.';
+    for (const item of included) {
+        const option = optionById(item.option_id);
+        if (!option) return `${item.label}: Bitte wähle einen Vorschlag.`;
+        if (!closing.joint && item.type_id === null && !(item.new_type ?? '').trim()) {
+            return `${item.label}: Bitte wähle eine Terminart${isAdmin ? ' oder lege eine an' : ''}.`;
+        }
+        if (!item.title.trim()) return `${item.label}: Bitte gib einen Titel an.`;
+        if (!option.start_time && !item.start_time) return `${item.label}: Der Vorschlag hat keine Uhrzeit – bitte einen Beginn angeben.`;
+    }
+    return null;
+}
+
+async function submitClose() {
+    if (!closing || busy) {
+        return;
+    }
+    syncCloseItems();
+    const problem = validateClose();
+    if (problem) {
+        view.closeError.textContent = problem;
+        return;
+    }
+    const included = closing.items.filter(item => item.include);
+    const count = included.length;
+    const ok = await showConfirm(
+        `${count === 1 ? 'Einen Termin' : count + ' Termine'} anlegen und die Abstimmung abschließen? Danach sind keine Stimmen und keine Änderungen mehr möglich.`,
+        'Abstimmung abschließen'
+    );
+    if (!ok || !closing) {
+        return;
+    }
+    const items = included.map(item => {
+        const entry = { group_id: item.group_id, option_id: item.option_id, title: item.title.trim() };
+        if (!closing.joint) {
+            if (item.new_type !== null && item.type_id === null) {
+                entry.new_type = { type_name: item.new_type.trim() };
+            } else {
+                entry.type_id = item.type_id;
+            }
+        }
+        const option = optionById(item.option_id);
+        if (!option.start_time) entry.start_time = item.start_time;
+        if (item.location.trim()) entry.location = item.location.trim();
+        return entry;
+    });
+    const years = new Set(included.map(item => Number(optionById(item.option_id).date.slice(0, 4))));
+
+    busy = true;
+    view.closeSubmit.disabled = true;
+    view.closeError.textContent = '';
+    try {
+        const poll = closing.poll;
+        const result = await apiCall('polls', 'POST', { action: 'close', take_responses: view.take.checked, items },
+            { id: poll.id }, { silentStatuses: [400, 403, 409] });
+        if (!result?.success) {
+            if (result?.code === 'APPOINTMENT_CONFLICT') {
+                closing.conflicts = result.conflicts ?? [];
+                renderCloseItems();
+            }
+            if (result?.code === 'POLL_CLOSED') {
+                view.closeModal.classList.remove('active');
+                closing = null;
+                showToast(result.message, 'warning');
+                await openResults(poll.id);
+                return;
+            }
+            view.closeError.textContent = result?.message || 'Die Abstimmung konnte nicht abgeschlossen werden.';
+            return;
+        }
+        for (const year of years) {
+            await invalidateCache('appointments', year);
+        }
+        await invalidateCache('types');
+        await refreshYearFilters();
+        view.closeModal.classList.remove('active');
+        closing = null;
+        const n = (result.appointments ?? []).length;
+        showToast(`Abstimmung abgeschlossen, ${n === 1 ? 'ein Termin' : n + ' Termine'} angelegt`, 'success');
+        loadList();
+        await openResults(poll.id);
+    } finally {
+        busy = false;
+        view.closeSubmit.disabled = false;
+    }
+}
+
+function closeModal(el) {
+    const modal = byId(el.dataset.modal);
+    if (!modal || busy) {
+        return;
+    }
+    modal.classList.remove('active');
+    if (modal === view.closeModal) {
+        closing = null;
+        ++previewSeq;
+    }
+}
+
+registerActions({
+    'close-polls-modal': (el) => closeModal(el),
+    'polls-add-option': () => addOptionRow().focus(),
+    'polls-back': () => {
+        showList();
+        loadList();
+    },
+    'polls-copy-link': () => copyLink(),
+    'polls-create-type': (el) => createTypeFor(Number(el.dataset.index)),
+    'polls-delete': (el) => deletePoll(Number(el.dataset.id)),
+    'polls-mode-change': () => applyMode(),
+    'polls-open-close': () => openCloseDialog(),
+    'polls-open-create': () => openEditor(null),
+    'polls-open-edit': (el) => openEditForId(Number(el.dataset.id)),
+    'polls-open-results': (el) => openResults(Number(el.dataset.id)),
+    'polls-preview-close': () => onCloseChange(),
+    'polls-refresh': () => showPollSection(),
+    'polls-remove-option': (el) => {
+        el.closest('.poll-option-row')?.remove();
+        updateOptionControls();
+    },
+    'polls-save': () => savePoll(),
+    'polls-submit-close': () => submitClose(),
+});

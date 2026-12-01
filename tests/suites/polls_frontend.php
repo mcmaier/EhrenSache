@@ -106,3 +106,85 @@ test('Abstimmungsseite: wird mit CSP und no-referrer ausgeliefert', function () 
         assertSame(200, $c, "{$p} nicht erreichbar");
     }
 });
+
+// ============================================
+// Dashboard (Task 8): Bereich, Dialoge, Aktionen
+// ============================================
+
+const PL_DASHBOARD_ACTIONS = [
+    'polls-refresh', 'polls-open-create', 'polls-open-edit', 'polls-delete', 'polls-open-results',
+    'polls-copy-link', 'polls-open-close', 'polls-submit-close', 'polls-create-type', 'polls-back',
+];
+
+test('Dashboard: jede Abstimmungsaktion steht im Markup und ist in polls.js registriert', function () use ($plRoot) {
+    $js = (string) sourceCodeIfExists($plRoot . '/public/js/modules/polls.js');
+    assertTrue($js !== '', 'public/js/modules/polls.js fehlt');
+    $html = (string) sourceCode($plRoot . '/public/index.html');
+    assertTrue(preg_match('/^registerActions\(\{\R(.*?)^\}\);/ms', $js, $block) === 1, 'kein registerActions-Block in polls.js');
+    foreach (PL_DASHBOARD_ACTIONS as $name) {
+        $needle = 'data-action="' . $name . '"';
+        assertTrue(str_contains($html, $needle) || str_contains($js, $needle), "{$needle} steht weder in index.html noch in polls.js");
+        assertTrue(preg_match("/^\s+'" . preg_quote($name, '/') . "':/m", $block[1]) === 1, "{$name} ist in polls.js nicht registriert");
+    }
+});
+
+test('Dashboard: polls.js setzt Aktionen nie per dataset', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    assertSame(0, preg_match('/\bdataset\s*(?:\?\.|\.)\s*action|\bdataset\s*\[/', $js), 'dataset.action/dataset[…] in polls.js');
+    assertSame(0, preg_match('/setAttribute\s*\([^,)]*data-action/', $js), 'setAttribute(data-action…) in polls.js');
+});
+
+test('Dashboard: Tabellenzeilen mit Aktionsknoepfen nutzen <td class="actions-cell">', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    preg_match_all('/<tr\b.*?<\/tr>/s', $js, $rows);
+    $withButtons = 0;
+    foreach ($rows[0] as $row) {
+        if (!str_contains($row, 'action-btn')) {
+            continue;
+        }
+        $withButtons++;
+        assertTrue(str_contains($row, '<td class="actions-cell">'), "Zeile mit Aktionsknopf ohne actions-cell:\n" . substr($row, 0, 200));
+        // Kein Aktionsknopf ausserhalb der Aktionszelle
+        $outside = preg_replace('/<td class="actions-cell">.*?<\/td>/s', '', $row);
+        assertTrue(!str_contains((string) $outside, 'action-btn'), 'Aktionsknopf ausserhalb der actions-cell');
+    }
+    assertTrue($withButtons >= 1, 'keine Tabellenzeile mit Aktionsknoepfen in polls.js gefunden');
+});
+
+test('Dashboard: Menuepunkt traegt Rolle und Feature, Bereich und CSS sind eingebunden', function () use ($plRoot) {
+    $html = (string) sourceCode($plRoot . '/public/index.html');
+    assertTrue(str_contains($html, '<li class="nav-item" data-section="abstimmungen" data-role="manager" data-feature="polls">'),
+        'Menuepunkt abstimmungen mit data-role="manager" data-feature="polls" fehlt');
+    assertTrue(preg_match('/<section class="content-section" id="abstimmungen"[^>]*>/', $html) === 1, 'Bereich #abstimmungen fehlt');
+    $css = (string) sourceCode($plRoot . '/public/css/main.css');
+    assertTrue(str_contains($css, "@import url('sections/polls.css');"), 'main.css bindet sections/polls.css nicht ein');
+    assertTrue(is_file($plRoot . '/public/css/sections/polls.css'), 'public/css/sections/polls.css fehlt');
+    assertSame(0, preg_match('#<link[^>]+polls\.css#', $html), 'polls.css darf nicht als eigenes <link> geladen werden');
+});
+
+test('Dashboard: Menuepunkt mit Rolle UND Feature bleibt bei abgeschalteter Funktion zu', function () use ($plRoot) {
+    // updateUIForRole() setzt fuer Manager display = '' und hob damit das
+    // Ausblenden durch applyFeatureVisibility() wieder auf.
+    $js = (string) sourceCode($plRoot . '/public/js/modules/ui.js');
+    $start = strpos($js, 'export function updateUIForRole(');
+    assertTrue($start !== false, 'updateUIForRole() nicht gefunden');
+    $end = strpos($js, "\nexport ", $start + 1);
+    $body = substr($js, $start, ($end === false ? strlen($js) : $end) - $start);
+    assertTrue(str_contains($body, 'applyFeatureVisibility()'), 'updateUIForRole() wendet die Feature-Sichtbarkeit nicht erneut an');
+});
+
+test('Dashboard: Bereich laedt nur mit Rolle und Funktion, Abschluss verwirft Termin- und Terminarten-Cache', function () use ($plRoot) {
+    $ui = (string) sourceCode($plRoot . '/public/js/modules/ui.js');
+    assertTrue(preg_match("/case 'abstimmungen':\s*if\s*\(\s*isAdminOrManager\s*&&\s*isFeatureOn\('polls'\)\s*\)\s*\{\s*const \{ showPollSection \} = await import\('\.\/polls\.js'\);\s*await showPollSection\(\);/", $ui) === 1,
+        "loadAllData(): case 'abstimmungen' mit dynamischem Import fehlt");
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    assertTrue(preg_match("/invalidateCache\('appointments',\s*\w+\)/", $js) === 1, "invalidateCache('appointments', <Jahr>) fehlt");
+    assertTrue(str_contains($js, "invalidateCache('types')"), "invalidateCache('types') fehlt");
+});
+
+test('Dashboard: Link im Format abstimmung.html#<token>, neue Terminart nur fuer Admins', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    assertTrue(str_contains($js, "'abstimmung.html#'"), 'Link abstimmung.html#<token> fehlt');
+    assertTrue(preg_match('/\bisAdmin\b/', $js) === 1, 'polls.js unterscheidet Admin und Manager nicht (new_type nur Admin)');
+    assertTrue(str_contains($js, 'new_type'), 'polls.js sendet nie new_type');
+});
