@@ -122,19 +122,21 @@ test('export appointments: ein Titel mit fuehrendem = kommt maskiert an', functi
     assertStatus(201, $art);
     $artId = csvTrack('appointment_type', (int) $art['body']['id']);
 
+    // Der Export filtert nach Jahr: ab Ende Oktober liegt +70 Tage im Folgejahr.
+    $datum = date('Y-m-d', strtotime('+70 days'));
     $res = apiRequest('POST', 'appointments', [
         'token' => apiToken('admin'),
         'body'  => [
             'title'      => '=1+1 ' . $marke,
             'type_id'    => $artId,
-            'date'       => date('Y-m-d', strtotime('+70 days')),
+            'date'       => $datum,
             'start_time' => '18:15:00',
         ],
     ]);
     assertStatus(201, $res);
     csvTrack('appointment', (int) $res['body']['id']);
 
-    $zeile = csvZeileMit(csvZeilen('appointments'), $marke);
+    $zeile = csvZeileMit(csvZeilen('appointments', ['year' => substr($datum, 0, 4)]), $marke);
     assertTrue($zeile !== null, 'Der angelegte Termin steht nicht im Export');
 
     $felder = str_getcsv($zeile, ';');
@@ -157,19 +159,20 @@ test('export appointments: eine gewoehnliche Zeile bleibt unveraendert', functio
     assertStatus(201, $art);
     $artId = csvTrack('appointment_type', (int) $art['body']['id']);
 
+    $datum = date('Y-m-d', strtotime('+71 days'));
     $res = apiRequest('POST', 'appointments', [
         'token' => apiToken('admin'),
         'body'  => [
             'title'      => 'Probe ' . $marke,
             'type_id'    => $artId,
-            'date'       => date('Y-m-d', strtotime('+71 days')),
+            'date'       => $datum,
             'start_time' => '18:30:00',
         ],
     ]);
     assertStatus(201, $res);
     csvTrack('appointment', (int) $res['body']['id']);
 
-    $zeile = csvZeileMit(csvZeilen('appointments'), $marke);
+    $zeile = csvZeileMit(csvZeilen('appointments', ['year' => substr($datum, 0, 4)]), $marke);
     assertTrue($zeile !== null, 'Der angelegte Termin steht nicht im Export');
 
     $felder = str_getcsv($zeile, ';');
