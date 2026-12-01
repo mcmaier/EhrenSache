@@ -4168,6 +4168,143 @@ trifft `id` keinen Datensatz, mit `404`. Zuvor meldete beides `200` (OI-56).
 
 ---
 
+## Terminabstimmung (polls)
+
+Seit FI-26. Abschaltbar über `polls_enabled` (Standard **aus**, setzt die Terminplanung voraus;
+aus: `403 FEATURE_DISABLED`). **Berechtigung:** Admin und Manager, Session oder Bearer-Token;
+andere Rollen `403`. Die öffentliche Abstimmungsseite ist eine eigene Ressource.
+
+**Demo-Betrieb:** `POST`, `PUT` und `DELETE` sperrt der Wächter (`403`, `"demo": true`), `GET`
+bleibt lesbar — Abstimmungslinks würden sonst unter der Projektdomain verbreitet.
+
+Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
+
+### Abstimmungen auflisten
+
+`GET ?resource=polls`
+
+```json
+{
+  "success": true,
+  "data": {
+    "polls": [
+      {
+        "id": 7,
+        "title": "Probenwochenende",
+        "mode": "joint",
+        "status": "open",
+        "state": "open",
+        "expires_at": "2031-06-14 22:00:00",
+        "created_at": "2026-12-01 09:15:00",
+        "creator_name": "Erika Muster",
+        "votes": 12
+      }
+    ],
+    "groups": [{ "id": 3, "name": "Klarinetten" }],
+    "types": [{ "id": 2, "name": "Probe", "group_ids": [3, 4] }]
+  }
+}
+```
+
+`status` ist der gespeicherte Zustand (`open`, `closed`), `state` der abgeleitete (`open`,
+`ended` = Ablauf überschritten und noch nicht abgeschlossen, `closed`). `expires_at` und
+`created_at` sind UTC. `votes` zählt Stimmen (bei `per_group` eine je Mitglied und Gruppe).
+`groups` und `types` füllen die Auswahl beim Anlegen.
+
+### Abstimmung abrufen
+
+`GET ?resource=polls&id=7` — `404`, wenn es sie nicht gibt.
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": 7,
+    "title": "Probenwochenende",
+    "description": "Wann passt es?",
+    "mode": "joint",
+    "type_id": 2,
+    "visibility": "none",
+    "token": "3f2a…e9",
+    "expires_at": "2031-06-14 22:00:00",
+    "status": "open",
+    "revision": "9c1b…d4",
+    "state": "open",
+    "options": [
+      { "id": 21, "date": "2031-06-12", "start_time": null, "end_time": null },
+      { "id": 22, "date": "2031-06-14", "start_time": "19:30", "end_time": "21:00" }
+    ],
+    "groups": [
+      {
+        "id": 3,
+        "name": "Klarinetten",
+        "members": [
+          { "member_id": 41, "name": "Erika", "surname": "Muster", "choices": [21] },
+          { "member_id": 42, "name": "Max", "surname": "Beispiel", "choices": null }
+        ]
+      }
+    ],
+    "appointments": [{ "appointment_id": 310, "group_id": null, "option_id": 22 }]
+  }
+}
+```
+
+`token` ist der Zugang der öffentlichen Seite (64 Hex-Zeichen). `groups[].members` sind die heute
+zugeordneten, aktiven Mitglieder der Gruppe; `choices` ist die Liste der angekreuzten
+`option_id`, `null` heißt: keine Stimme (`[]` = abgestimmt, aber nichts angekreuzt). Die
+Gruppenbezeichnung ist die beim Anlegen eingefrorene. `appointments` nennt die beim Abschluss
+entstandenen Termine. `revision` ändert sich mit Titel, Beschreibung, Zwischenständen,
+Vorschlägen und Gruppen.
+
+### Abstimmung anlegen
+
+`POST ?resource=polls`
+
+```json
+{
+  "title": "Probenwochenende",
+  "description": "Wann passt es?",
+  "options": [
+    { "date": "2031-06-12" },
+    { "date": "2031-06-14", "start_time": "19:30", "end_time": "21:00" }
+  ],
+  "mode": "joint",
+  "type_id": 2,
+  "visibility": "none"
+}
+```
+
+| Feld | Regel |
+|---|---|
+| `title` | Pflicht, höchstens 120 Zeichen |
+| `description` | optional, höchstens 2000 Zeichen |
+| `options` | 1 bis 50 Vorschläge `{date, start_time?, end_time?}`; Zeiten `HH:MM`, Ende nicht vor Beginn, keine Dubletten; gespeichert nach Datum und Zeit sortiert |
+| `mode` | `joint` (eine Terminart, ihre Gruppen werden eingefroren) oder `per_group` |
+| `type_id` | bei `joint` Pflicht; Terminart ohne Gruppen `400` |
+| `group_ids` | bei `per_group` Pflicht, mindestens eine vorhandene Gruppe |
+| `visibility` | `none` (Standard) oder `counts` (öffentliche Seite zeigt Zahlen) |
+
+Antwort `201`: `{"success": true, "id": 7, "token": "3f2a…e9"}`. Der Ablauf ist Mitternacht
+(Europe/Berlin) nach dem letzten Vorschlagstag. `400` bei jeder Verletzung, mit deutscher
+Meldung.
+
+### Abstimmung bearbeiten
+
+`PUT ?resource=polls&id=7` — Rumpf wie beim Anlegen **plus** `revision` aus dem Abruf.
+Antwort `200 {"success": true}`; Token und Link bleiben. Ersetzt Vorschläge und Gruppen.
+
+- `400` ohne `revision` oder bei ungültigen Angaben
+- `409` mit `code: "POLL_LOCKED"`, sobald eine Stimme vorliegt oder die Abstimmung abgeschlossen ist
+- `409` mit `code: "REVISION_MISMATCH"` und `reload: true`, wenn sie sich inzwischen geändert hat
+- `404` bei unbekannter id
+
+### Abstimmung löschen
+
+`DELETE ?resource=polls&id=7` — `200 {"success": true}`. Stimmen und Vorschläge werden mit
+gelöscht, die aus der Abstimmung entstandenen Termine bleiben. `404` bei unbekannter id.
+
+---
+
 ## Fehlerbehandlung
 
 ### Typische Fehler-Responses

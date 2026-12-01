@@ -85,6 +85,8 @@ const DEMO_WRITE_DENIED = [
     'calendar_feed',          // Abo-Links (FI-8): Besucher legen Termine mit beliebigem
                               // Text an und koennten sie als abonnierbaren Kalender
                               // unter der Projektdomain verbreiten; GET (Status) bleibt
+    'polls',                  // Abstimmungen (FI-26): oeffentliche Abstimmungslinks unter der
+                              // Projektdomain; GET (Liste) bleibt
 ];
 
 /**

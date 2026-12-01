@@ -36,7 +36,7 @@ test('FEATURES ist wörtlich festgehalten', function () {
         'calendar_feed' => ['setting' => 'calendar_feed_enabled', 'default' => '0', 'requires' => ['appointments'],
                             'resources' => ['calendar_feed']],
         'polls' => ['setting' => 'polls_enabled', 'default' => '0', 'requires' => ['appointments'],
-                    'resources' => []],
+                    'resources' => ['polls']],
     ], FEATURES);
 });
 

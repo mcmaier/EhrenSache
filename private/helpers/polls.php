@@ -183,3 +183,52 @@ function pollState(array $pollRow, DateTimeImmutable $nowUtc): string
 
     return $expires <= $nowUtc ? 'ended' : 'open';
 }
+
+/**
+ * Terminvorschläge einer Abstimmung, in der Reihenfolge des Speicherns (sort_order).
+ * Die EINE Quelle für Revision und Ausgabe: Verwaltung und öffentliche Seite müssen
+ * dieselbe Reihenfolge sehen, sonst weicht die Revision ab.
+ *
+ * @param Database $database
+ * @return list<array{id: int, date: string, start_time: ?string, end_time: ?string}>
+ */
+function pollLoadOptions(PDO $db, $database, int $pollId): array
+{
+    $prefix = $database->table('');
+    $stmt = $db->prepare("SELECT option_id, option_date, start_time, end_time
+                          FROM {$prefix}poll_options WHERE poll_id = ?
+                          ORDER BY sort_order, option_id");
+    $stmt->execute([$pollId]);
+
+    $options = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $options[] = [
+            'id'         => (int) $row['option_id'],
+            'date'       => (string) $row['option_date'],
+            'start_time' => $row['start_time'] === null ? null : substr((string) $row['start_time'], 0, 5),
+            'end_time'   => $row['end_time'] === null ? null : substr((string) $row['end_time'], 0, 5),
+        ];
+    }
+
+    return $options;
+}
+
+/**
+ * Gruppen einer Abstimmung mit der beim Anlegen eingefrorenen Bezeichnung, nach id.
+ *
+ * @param Database $database
+ * @return list<array{id: int, name: string}>
+ */
+function pollLoadGroups(PDO $db, $database, int $pollId): array
+{
+    $prefix = $database->table('');
+    $stmt = $db->prepare("SELECT group_id, group_name FROM {$prefix}poll_groups WHERE poll_id = ? ORDER BY group_id");
+    $stmt->execute([$pollId]);
+
+    $groups = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $groups[] = ['id' => (int) $row['group_id'], 'name' => (string) $row['group_name']];
+    }
+
+    return $groups;
+}
