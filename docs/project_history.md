@@ -13,7 +13,7 @@ eine Grundsatzentscheidung fällt oder eine alte gekippt wird.
 **Wenn Historie und heutiger Stand auseinandergehen, gilt der Code.** Wo eine Entscheidung
 später korrigiert wurde, steht das unter „heute" direkt dabei.
 
-**Stand:** 2026-10-02 · **Quelle:** verdichtete Projektchats bis 2026-04-15; ab da liegt die
+**Stand:** 2026-12-01 · **Quelle:** verdichtete Projektchats bis 2026-04-15; ab da liegt die
 Historie in `git log`, `CHANGELOG.md` und `docs/` — nur Grundsatzentscheidungen dieser Zeit
 stehen hier, in Kapitel 12
 
@@ -31,7 +31,7 @@ stehen hier, in Kapitel 12
 | Performance | 12/2025 | Jahresbezogener Cache + clientseitige Filterung, Pagination |
 | Härtung | 12/2025–01/2026 | Security-Review, Rate Limiting, CSRF, Session-Flags |
 | Betrieb | 01–02/2026 | SemVer + `version.json`, Tabellenpräfix, Installer |
-| Produkt | 02/2026 | Umbenennung in EhrenSache, Dual-Lizenz AGPL + kommerziell |
+| Produkt | 02/2026 | Umbenennung in EhrenSache, Dual-Lizenz AGPL + kommerziell (seit 12/2026: nur AGPL) |
 | Werkzeugwechsel | 04/2026 | Entwicklung wandert nach Claude Code, `CLAUDE.md` entsteht |
 | Im Versionstakt | 04–09/2026 | Rückmeldezeile im Kalender: aus „identisch“ wird „beinahe identisch“ |
 
@@ -264,6 +264,21 @@ Längenlimits, sparsame Fehlermeldungen, CSRF auch beim Import.
   damit Geld verdient, verhandelt. **MIT/Apache wurden verworfen** (kein Schutz), ebenso Open
   Core und Source Available. **Preise stehen bewusst nicht in der öffentlichen Lizenz** —
   individuelle Vereinbarung statt Preisbindung.
+
+  > *Abgelöst am 2026-12-01 (Entscheidung des Nutzers):* **EhrenSache steht nur noch unter der
+  > AGPL-3.0, die kommerzielle Lizenz entfällt.** Anlass war der erste fremde Pull Request
+  > (Gruppenabstimmungen, PR 13): Fremder Code unter AGPL lässt sich ohne Rechteeinräumung nicht
+  > unter einer zweiten Lizenz weitergeben, das duale Modell hätte also für jeden Beitrag eine
+  > CLA verlangt. Bei der Prüfung zeigte sich, dass die kommerzielle Lizenz kaum etwas schützt:
+  > Die AGPL erlaubt kommerzielle Nutzung, auch kostenpflichtiges Hosting, solange der geänderte
+  > Quellcode offengelegt wird. **Der gewollte Schutz — kein Verschwinden in geschlossenen
+  > Ablegern — kam schon immer aus der AGPL**, nicht aus der Zweitlizenz. Diese hätte nur
+  > jemandem genützt, der eigene Änderungen geheim halten will, und das widerspricht dem Ziel.
+  > Dazu kam, dass die Formulierung „AGPL für gemeinnützige Nutzung“ der AGPL widerspricht, die
+  > keine zusätzlichen Einschränkungen zulässt. **Was bleibt:** MIT/Apache, Open Core und Source
+  > Available bleiben verworfen, aus demselben Grund wie 02/2026. Beiträge kommen unter der AGPL
+  > herein und gehen unter ihr hinaus; eine CLA ist nicht nötig. **Der Preis:** Sobald fremder
+  > Code enthalten ist, lässt sich die Lizenz nur noch mit Zustimmung aller Beitragenden ändern.
 - **Verantwortlich im Sinne der DSGVO ist der Betreiber, nicht der Entwickler.** Trotzdem
   liefert das Projekt Hilfestellung (`DATENSCHUTZ.md`, `DISCLAIMER.md`) und die technischen
   Mittel: Bulk-Löschen, Cleanup alter Daten, Selbstauskunft.
@@ -356,6 +371,9 @@ sind nicht erlaubt, ein neu angelegtes Mitglied gilt von Anfang an, und der CSV-
 statt zu löschen (gültig ab Importtag). Spec:
 `docs/superpowers/specs/2026-10-05-gruppen-zeitraum-design.md`.
 
+**Nur noch AGPL-3.0 (2026-12-01).** Die duale Lizenz aus Kapitel 10 entfällt; Begründung dort im
+Vermerk „Abgelöst“.
+
 ---
 
 ## Leitplanken, die aus alldem folgen
@@ -395,7 +413,8 @@ Kurzfassung für den Alltag — alles oben begründet:
 | IP-Blocking, CAPTCHA | Shared Hosting, geteilte IPs |
 | SMTP-Zugangsdaten in der Datenbank | Sicherheitsrisiko |
 | MIT/Apache, Open Core, Source Available | kein Schutz vor proprietärer SaaS-Nutzung |
-| Preisliste in der öffentlichen Lizenz | Preisbindung, kein Verhandlungsspielraum |
+| Kommerzielle Zweitlizenz neben der AGPL (Dual-Lizenz) | schützt nichts, was die AGPL nicht schon schützt; verlangt eine CLA für jeden Beitrag (2026-12-01, Kapitel 10) |
+| Lizenz nur für gemeinnützige Nutzung | mit der AGPL unvereinbar, „kommerziell“ ist bei Vereinen unscharf (2026-12-01) |
 | Interne `member_id` in Import/Export | DB-Interna, nicht stabil zwischen Instanzen |
 | Vererbung zwischen Register und Gruppe (Terminarten, Sichtbarkeit) | schlägt in Erwartung, Cross-Filtering und Statistik durch; die Zuordnung Register → Gruppen (2026-10-02) genügt, Kapitel 12 |
 | Zeitraum-Spalten an jeder Zuordnung; bearbeitbarer Verlauf; geplante Wechsel in der Zukunft | der heutige Stand bleibt unverändert lesbar, Verlauf nur über „Änderung gilt ab“, keine Zukunftsdaten (2026-10-05, Kapitel 12) |
