@@ -97,7 +97,7 @@ test('Abstimmungsseite: wird mit CSP und no-referrer ausgeliefert', function () 
     assertSame(200, $code, 'abstimmung.html nicht erreichbar');
     assertTrue(stripos($raw, "content-security-policy: default-src 'self'; script-src 'self'") !== false, 'CSP-Kopfzeile fehlt');
     assertTrue(stripos($raw, 'referrer-policy: no-referrer') !== false, 'Referrer-Policy fehlt');
-    foreach (['/js/poll_public.js', '/js/poll_dates.js', '/css/abstimmung.css'] as $p) {
+    foreach (['/js/v1.23.1/poll_public.js', '/js/v1.23.1/poll_dates.js', '/css/v1.23.1/abstimmung.css'] as $p) {
         $ch = curl_init($base . $p);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_PROXY => '']);
         curl_exec($ch);

@@ -468,7 +468,7 @@ test('Dashboard und Login laden jede lokale CSS- und JS-Datei ueber die Version 
     // bleibt nach einem Update die alte Fassung im Cache.
     $version = json_decode((string) sourceCode($repoRoot . '/version.json'), true)['version'];
 
-    foreach (['/public/index.html', '/public/login.html'] as $rel) {
+    foreach (['/public/index.html', '/public/login.html', '/public/abstimmung.html'] as $rel) {
         $html = (string) sourceCode($repoRoot . $rel);
 
         // Jede href/src in einfachen oder doppelten Anfuehrungszeichen. Lokal ist
