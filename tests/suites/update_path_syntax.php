@@ -34,6 +34,7 @@ const UPDATE_PATH_FILES = [
     'private/helpers/subgroup_parent.php',
     'private/helpers/group_history.php',
     'private/helpers/calendar_feed_schema.php',
+    'private/helpers/poll_schema.php',
     'private/helpers/membership_status_check.php',
 ];
 

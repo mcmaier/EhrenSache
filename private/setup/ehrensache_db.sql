@@ -724,6 +724,98 @@ CREATE TABLE IF NOT EXISTS `{PREFIX}calendar_feeds` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Tabellenstruktur für die Tabellen der Terminabstimmung (FI-26)
+-- polls, poll_options, poll_groups, poll_votes, poll_vote_choices, poll_appointments
+--
+
+CREATE TABLE IF NOT EXISTS `{PREFIX}polls` (
+  `poll_id` int(11) NOT NULL AUTO_INCREMENT,
+  `token` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `title` varchar(120) NOT NULL,
+  `description` text DEFAULT NULL,
+  `mode` enum('joint','per_group') NOT NULL,
+  `type_id` int(11) DEFAULT NULL,
+  `visibility` enum('none','counts') NOT NULL DEFAULT 'none',
+  `expires_at` datetime NOT NULL,
+  `status` enum('open','closed') NOT NULL DEFAULT 'open',
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `closed_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`poll_id`),
+  UNIQUE KEY `token` (`token`),
+  KEY `status_expires` (`status`, `expires_at`),
+  CONSTRAINT `{PREFIX}polls_type_fk` FOREIGN KEY (`type_id`)
+      REFERENCES `{PREFIX}appointment_types` (`type_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `{PREFIX}poll_options` (
+  `option_id` int(11) NOT NULL AUTO_INCREMENT,
+  `poll_id` int(11) NOT NULL,
+  `option_date` date NOT NULL,
+  `start_time` time DEFAULT NULL,
+  `end_time` time DEFAULT NULL,
+  `sort_order` smallint(6) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`option_id`),
+  KEY `poll_id` (`poll_id`),
+  CONSTRAINT `{PREFIX}poll_options_poll_fk` FOREIGN KEY (`poll_id`)
+      REFERENCES `{PREFIX}polls` (`poll_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `{PREFIX}poll_groups` (
+  `poll_id` int(11) NOT NULL,
+  `group_id` int(11) NOT NULL,
+  `group_name` varchar(100) NOT NULL,
+  PRIMARY KEY (`poll_id`, `group_id`),
+  KEY `group_id` (`group_id`),
+  CONSTRAINT `{PREFIX}poll_groups_poll_fk` FOREIGN KEY (`poll_id`)
+      REFERENCES `{PREFIX}polls` (`poll_id`) ON DELETE CASCADE,
+  CONSTRAINT `{PREFIX}poll_groups_group_fk` FOREIGN KEY (`group_id`)
+      REFERENCES `{PREFIX}member_groups` (`group_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `{PREFIX}poll_votes` (
+  `vote_id` int(11) NOT NULL AUTO_INCREMENT,
+  `poll_id` int(11) NOT NULL,
+  `member_id` int(11) NOT NULL,
+  `group_id` int(11) NOT NULL,
+  `scope_group_id` int(11) NOT NULL DEFAULT 0,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`vote_id`),
+  UNIQUE KEY `poll_member_scope` (`poll_id`, `member_id`, `scope_group_id`),
+  KEY `member_id` (`member_id`),
+  CONSTRAINT `{PREFIX}poll_votes_poll_fk` FOREIGN KEY (`poll_id`)
+      REFERENCES `{PREFIX}polls` (`poll_id`) ON DELETE CASCADE,
+  CONSTRAINT `{PREFIX}poll_votes_member_fk` FOREIGN KEY (`member_id`)
+      REFERENCES `{PREFIX}members` (`member_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `{PREFIX}poll_vote_choices` (
+  `vote_id` int(11) NOT NULL,
+  `option_id` int(11) NOT NULL,
+  PRIMARY KEY (`vote_id`, `option_id`),
+  KEY `option_id` (`option_id`),
+  CONSTRAINT `{PREFIX}poll_choices_vote_fk` FOREIGN KEY (`vote_id`)
+      REFERENCES `{PREFIX}poll_votes` (`vote_id`) ON DELETE CASCADE,
+  CONSTRAINT `{PREFIX}poll_choices_option_fk` FOREIGN KEY (`option_id`)
+      REFERENCES `{PREFIX}poll_options` (`option_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `{PREFIX}poll_appointments` (
+  `poll_id` int(11) NOT NULL,
+  `appointment_id` int(11) NOT NULL,
+  `group_id` int(11) DEFAULT NULL,
+  `option_id` int(11) NOT NULL,
+  PRIMARY KEY (`poll_id`, `appointment_id`),
+  KEY `appointment_id` (`appointment_id`),
+  CONSTRAINT `{PREFIX}poll_appts_poll_fk` FOREIGN KEY (`poll_id`)
+      REFERENCES `{PREFIX}polls` (`poll_id`) ON DELETE CASCADE,
+  CONSTRAINT `{PREFIX}poll_appts_appt_fk` FOREIGN KEY (`appointment_id`)
+      REFERENCES `{PREFIX}appointments` (`appointment_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- records.checkin_source auf den vollen Wertevorrat ziehen
 --
 -- Geprueft wird der JUENGSTE Wert, nicht irgendeiner: Bis 2026-09-17 fragte
@@ -763,6 +855,7 @@ INSERT IGNORE INTO `{PREFIX}system_settings` (`setting_key`, `setting_value`, `s
 ('appointments_enabled', '1', 'boolean', 'general', 'Terminplanung aktiviert (Termine, Terminarten, Kalender, Rückmeldungen)'),
 ('attendance_enabled', '1', 'boolean', 'general', 'Anwesenheitserfassung aktiviert (setzt die Terminplanung voraus)'),
 ('calendar_feed_enabled', '0', 'boolean', 'general', 'Kalender-Abo: persönlicher ICS-Link für Mitglieder (setzt die Terminplanung voraus)'),
+('polls_enabled', '0', 'boolean', 'general', 'Terminabstimmung: Abstimmen ohne Konto über einen Link (setzt die Terminplanung voraus)'),
 ('punctuality_grace_minutes', '0', 'number', 'general', 'Karenz in Minuten relativ zum Terminbeginn (-60 bis 60)'),
 ('response_deadline_hours', '24', 'number', 'general', 'Frist für Terminrückmeldungen in Stunden vor Beginn (0 bis 720)'),
 ('rate_threshold_mid', '40', 'number', 'general', 'Ab dieser Quote Orange statt Rot'),

@@ -225,8 +225,10 @@ const FEATURE_SWITCHES = {
     // Reihenfolge traegt die Stufung (OI-62, Etappe 2): Ein Schalter, den ein
     // vorheriger sperrt, zaehlt als aus -- Terminplanung aus sperrt den
     // Anwesenheitsschalter und damit auch dessen abhaengige Felder.
-    appointments_enabled: ['attendance_enabled', 'holiday_region', 'response_deadline_hours', 'calendar_feed_enabled'],
+    appointments_enabled: ['attendance_enabled', 'holiday_region', 'response_deadline_hours', 'calendar_feed_enabled',
+                          'polls_enabled'],
     calendar_feed_enabled: [],
+    polls_enabled: [],
     attendance_enabled:   ['checkin_auto_create_appointment', 'checkin_tolerance_hours',
                            'punctuality_enabled', 'reliability_enabled',
                            'rate_threshold_mid', 'rate_threshold_fair', 'rate_threshold_good'],
@@ -554,7 +556,7 @@ async function saveAllSettings() {
         // holen, Menue anwenden, dann die Zusatzbedingung der Zeiterfassung.
         const FEATURE_KEYS = ['appointments_enabled', 'attendance_enabled', 'worktime_enabled',
                               'station_pin_enabled', 'punctuality_enabled', 'reliability_enabled',
-                              'calendar_feed_enabled'];
+                              'calendar_feed_enabled', 'polls_enabled'];
         if (updates.some(u => FEATURE_KEYS.includes(u.key))) {
             const { refreshFeatures } = await import('./features.js');
             await refreshFeatures();

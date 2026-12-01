@@ -48,6 +48,11 @@ const FEATURES = [
     // prueft den Schalter selbst und antwortet 404 (handlers/calendar.php).
     'calendar_feed' => ['setting' => 'calendar_feed_enabled', 'default' => '0', 'requires' => ['appointments'],
                         'resources' => ['calendar_feed']],
+    // Terminabstimmung (FI-26). Die oeffentliche Ressource `poll_public` steht bewusst NICHT
+    // in resources: api.php antwortete sonst mit dem JSON FEATURE_DISABLED. Sie prueft den
+    // Schalter selbst und antwortet 404. `polls` (Verwaltung) kommt mit dem Routing in resources.
+    'polls' => ['setting' => 'polls_enabled', 'default' => '0', 'requires' => ['appointments'],
+                'resources' => []],
 ];
 
 /** Der Schlüssel und alle seine Voraussetzungen, rekursiv, ohne Doppelte. */
