@@ -523,6 +523,376 @@ test('polls: Manager darf, Session-lose Anfrage ohne Token nicht', function () {
     }
 });
 
+// ---------------------------------------------------------------------------
+// Öffentliche Ressource poll_public (Task 5)
+// ---------------------------------------------------------------------------
+
+/** Setzt die Gruppen eines Mitglieds über die API. */
+function plSetMemberGroups(int $memberId, array $groupIds): void
+{
+    assertStatus(200, apiRequest('PUT', 'members', [
+        'token' => apiToken('admin'),
+        'query' => ['id' => $memberId],
+        'body'  => ['group_ids' => $groupIds],
+    ]), "Gruppen von Mitglied {$memberId} konnten nicht gesetzt werden");
+}
+
+/** Anfrage ohne Anmeldung an poll_public. */
+function plPublic(array $body, string $method = 'POST'): array
+{
+    return apiRequest($method, 'poll_public', ['body' => $body]);
+}
+
+/** Zähler des Ratenbegrenzers der Abstimmung (und der allgemeinen Grenze) zurücksetzen. */
+function plClearRateLimits(): void
+{
+    plPdo()->exec('DELETE FROM ' . plPrefix() . "rate_limits WHERE action IN ('poll_vote', 'api_request')");
+}
+
+/** @return array{first: string, last: string} Name des Testmitglieds aus der Datenbank */
+function plName(int $memberId): array
+{
+    $stmt = plPdo()->prepare('SELECT name, surname FROM ' . plPrefix() . 'members WHERE member_id = ?');
+    $stmt->execute([$memberId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return ['first' => $row['name'], 'last' => $row['surname']];
+}
+
+/** Legt eine Abstimmung an und liefert das Detail (mit Token, Revision, Optionen). */
+function plOpenPoll(array &$world, array $over = []): array
+{
+    $res = plCreate($world, $over);
+    assertStatus(201, $res);
+
+    return plApi('admin', 'GET', ['id' => (int) $res['body']['id']])['body']['data'];
+}
+
+function plVoteBody(array $d, int $memberId, int $groupId, array $choices, array $over = []): array
+{
+    $name = plName($memberId);
+
+    return array_merge([
+        'action' => 'vote', 'token' => $d['token'], 'revision' => $d['revision'], 'group_id' => $groupId,
+        'first_name' => $name['first'], 'last_name' => $name['last'], 'choices' => $choices,
+    ], $over);
+}
+
+function plVoteCount(int $pollId): int
+{
+    $stmt = plPdo()->prepare('SELECT COUNT(*) FROM ' . plPrefix() . 'poll_votes WHERE poll_id = ?');
+    $stmt->execute([$pollId]);
+
+    return (int) $stmt->fetchColumn();
+}
+
+test('poll_public: read -> 200, ohne Namen, Revision wie im Detail', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            plInsertVote($d['id'], $world['a'], $world['g1'], 0, [$d['options'][0]['id']]);
+
+            $res = plPublic(['action' => 'read', 'token' => $d['token']]);
+            assertStatus(200, $res);
+            $r = $res['body']['data'];
+            assertSame($d['revision'], $r['revision']);
+            assertSame('open', $r['state']);
+            assertSame('Probenwochenende', $r['title']);
+            assertSame(2, count($r['options']));
+            assertSame($d['options'][0]['id'], $r['options'][0]['option_id']);
+            assertSame('2031-06-12', $r['options'][0]['date']);
+            assertSame(array_column($d['groups'], 'id'), array_column($r['groups'], 'id'));
+            assertTrue(isset($r['group_label']), 'group_label fehlt');
+            $name = plName($world['a']);
+            assertTrue(stripos($res['raw'], $name['last']) === false, 'Nachname im Body');
+            assertTrue(stripos($res['raw'], $name['first']) === false, 'Vorname im Body');
+
+            assertStatus(405, plPublic([], 'GET'));
+            assertStatus(404, plPublic(['action' => 'read', 'token' => str_repeat('a', 64)]));
+            assertStatus(404, plPublic(['action' => 'read', 'token' => 'kurz']));
+            assertStatus(400, plPublic(['action' => 'löschen', 'token' => $d['token']]));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: vote -> 201, zweite Stimme ersetzt die erste, Schreibweise egal', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            [$o1, $o2] = array_column($d['options'], 'id');
+
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1])));
+            $detail = plApi('admin', 'GET', ['id' => $d['id']])['body']['data'];
+            $members = array_column($detail['groups'][0]['members'], null, 'member_id');
+            assertSame([$o1], $members[$world['a']]['choices']);
+
+            $name = plName($world['a']);
+            $res = plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o2], [
+                'first_name' => '  ' . strtoupper($name['first']) . ' ',
+                'last_name'  => mb_strtolower($name['last'], 'UTF-8'),
+            ]));
+            assertStatus(201, $res);
+            assertTrue(!array_key_exists('counts', $res['body']), 'counts bei visibility none');
+            assertSame(1, plVoteCount($d['id']), 'genau eine Stimme');
+            $detail = plApi('admin', 'GET', ['id' => $d['id']])['body']['data'];
+            $members = array_column($detail['groups'][0]['members'], null, 'member_id');
+            assertSame([$o2], $members[$world['a']]['choices']);
+
+            // Alle abwählen ist erlaubt
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g1'], [])));
+            $detail = plApi('admin', 'GET', ['id' => $d['id']])['body']['data'];
+            $members = array_column($detail['groups'][0]['members'], null, 'member_id');
+            assertSame([], $members[$world['a']]['choices']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: Ablehnungen (Name, Gruppe, Wahlen) -> 422 bzw. 400, keine Stimme', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $o1 = $d['options'][0]['id'];
+            $msg = 'Deine Angaben konnten keinem Mitglied eindeutig zugeordnet werden. Bitte wende dich an den Admin.';
+
+            $unknown = plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1], ['first_name' => 'Niemand']));
+            assertStatus(422, $unknown);
+            assertSame($msg, $unknown['body']['message']);
+            // Mitglied B gehört nicht zu Gruppe 1
+            assertStatus(422, plPublic(plVoteBody($d, $world['b'], $world['g1'], [$o1])));
+            // Gruppe, die nicht zur Abstimmung gehört / falscher Typ / leerer Name
+            assertStatus(422, plPublic(plVoteBody($d, $world['a'], 999999999, [$o1])));
+            assertStatus(422, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1], ['group_id' => (string) $world['g1']])));
+            assertStatus(422, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1], ['first_name' => '   '])));
+            assertStatus(422, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1], ['last_name' => ['x']])));
+            // Wahlen: fremde id, Dublette, Zeichenkette statt Liste, Zeichenkette als id
+            assertStatus(400, plPublic(plVoteBody($d, $world['a'], $world['g1'], [999999999])));
+            assertStatus(400, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1, $o1])));
+            assertStatus(400, plPublic(plVoteBody($d, $world['a'], $world['g1'], [], ['choices' => 'alle'])));
+            assertStatus(400, plPublic(plVoteBody($d, $world['a'], $world['g1'], [(string) $o1])));
+            assertSame(0, plVoteCount($d['id']));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: je Gruppe -> dasselbe Mitglied in zwei Gruppen stimmt zweimal', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            plSetMemberGroups($world['a'], [$world['g1'], $world['g2']]);
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1'], $world['g2']]]);
+            [$o1, $o2] = array_column($d['options'], 'id');
+
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1])));
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g2'], [$o2])));
+            assertSame(2, plVoteCount($d['id']));
+            $detail = plApi('admin', 'GET', ['id' => $d['id']])['body']['data'];
+            $g1 = array_column($detail['groups'][0]['members'], null, 'member_id');
+            $g2 = array_column($detail['groups'][1]['members'], null, 'member_id');
+            assertSame([$o1], $g1[$world['a']]['choices']);
+            assertSame([$o2], $g2[$world['a']]['choices']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: gemeinsam -> ein Mitglied in zwei Gruppen hat nur eine Stimme', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            plSetMemberGroups($world['a'], [$world['g1'], $world['g2']]);
+            $d = plOpenPoll($world);
+            [$o1, $o2] = array_column($d['options'], 'id');
+
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1])));
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g2'], [$o2])));
+            assertSame(1, plVoteCount($d['id']));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: Abstimmung nach dem Laden geändert -> 409 reload, keine Stimme', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $o1 = $d['options'][0]['id'];
+            $read = plPublic(['action' => 'read', 'token' => $d['token']])['body']['data'];
+
+            assertStatus(200, plApi('admin', 'PUT', ['id' => $d['id']], plBody($world, [
+                'revision' => $d['revision'], 'title' => 'Neuer Titel',
+            ])));
+
+            $res = plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1], ['revision' => $read['revision']]));
+            assertStatus(409, $res);
+            assertSame(true, $res['body']['reload'] ?? null);
+            assertSame(0, plVoteCount($d['id']));
+            // Ohne Revision ebenso
+            $none = plVoteBody($d, $world['a'], $world['g1'], [$o1]);
+            unset($none['revision']);
+            assertStatus(409, plPublic($none));
+            assertSame(0, plVoteCount($d['id']));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: abgelaufen oder abgeschlossen -> 410, Stimmen bleiben', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $o1 = $d['options'][0]['id'];
+            plInsertVote($d['id'], $world['b'], $world['g2'], 0, [$o1]);
+            $prefix = plPrefix();
+
+            plPdo()->prepare("UPDATE {$prefix}polls SET expires_at = ? WHERE poll_id = ?")
+                   ->execute([gmdate('Y-m-d H:i:s', time() - 60), $d['id']]);
+            assertStatus(410, plPublic(['action' => 'read', 'token' => $d['token']]));
+            assertStatus(410, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1])));
+
+            plPdo()->prepare("UPDATE {$prefix}polls SET expires_at = ?, status = 'closed' WHERE poll_id = ?")
+                   ->execute([gmdate('Y-m-d H:i:s', time() + 3600), $d['id']]);
+            assertStatus(410, plPublic(['action' => 'read', 'token' => $d['token']]));
+            assertStatus(410, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1])));
+            assertSame(1, plVoteCount($d['id']));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: counts nur bei visibility counts, gemeinsam alle, je Gruppe die eigene', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            // gemeinsam, Zwischenstände an
+            $d = plOpenPoll($world, ['visibility' => 'counts']);
+            [$o1, $o2] = array_column($d['options'], 'id');
+            $first = plPublic(plVoteBody($d, $world['a'], $world['g1'], [$o1, $o2]));
+            assertStatus(201, $first);
+            assertSame([$o1 => 1, $o2 => 1], $first['body']['counts']);
+            $second = plPublic(plVoteBody($d, $world['b'], $world['g2'], [$o2]));
+            assertStatus(201, $second);
+            assertSame([$o1 => 1, $o2 => 2], $second['body']['counts']);
+            assertTrue(!str_contains($second['raw'], 'PlA'), 'Name in counts-Antwort');
+
+            // je Gruppe: nur die eigene Gruppe zählt
+            $g = plOpenPoll($world, ['visibility' => 'counts', 'mode' => 'per_group', 'type_id' => null,
+                                     'group_ids' => [$world['g1'], $world['g2']]]);
+            [$p1, $p2] = array_column($g['options'], 'id');
+            assertStatus(201, plPublic(plVoteBody($g, $world['a'], $world['g1'], [$p1])));
+            $own = plPublic(plVoteBody($g, $world['b'], $world['g2'], [$p2]));
+            assertStatus(201, $own);
+            assertSame([$p1 => 0, $p2 => 1], $own['body']['counts']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: Schalter aus -> 404 (lesen und abstimmen), Stimmen bleiben', function () {
+    $world = plWorld();
+    try {
+        $d = null;
+        plWithFeature(function () use (&$world, &$d) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$d['options'][0]['id']])));
+        });
+        // Der Schalter ist wieder im Ausgangszustand (aus).
+        $res = plPublic(['action' => 'read', 'token' => $d['token']]);
+        assertStatus(404, $res);
+        assertTrue(($res['body']['code'] ?? null) !== 'FEATURE_DISABLED', 'darf nicht FEATURE_DISABLED sein');
+        assertStatus(404, plPublic(plVoteBody($d, $world['b'], $world['g2'], [$d['options'][0]['id']])));
+        assertSame(1, plVoteCount($d['id']), 'Stimmen unverändert');
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: Rumpf ohne JSON-Typ oder über 16 KiB -> 400', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $res = plPublic(['action' => 'read', 'token' => $d['token'], 'x' => str_repeat('a', 17000)]);
+            assertStatus(400, $res);
+            $url = rtrim(testConfig()['base_url'], '/') . '/api/api.php?resource=poll_public';
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
+                CURLOPT_HTTPHEADER => ['Content-Type: text/plain'],
+                CURLOPT_POSTFIELDS => json_encode(['action' => 'read', 'token' => $d['token']])]);
+            curl_exec($ch);
+            assertSame(400, (int) curl_getinfo($ch, CURLINFO_HTTP_CODE));
+            curl_close($ch);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: mehr als 30 Stimmen je Minute -> 429', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $body = plVoteBody($d, $world['a'], $world['g1'], [$d['options'][0]['id']]);
+            for ($i = 1; $i <= 30; $i++) {
+                assertStatus(201, plPublic($body), "Stimme {$i}");
+            }
+            assertStatus(429, plPublic($body), 'Stimme 31');
+        });
+    } finally {
+        plClearRateLimits();
+        plDropWorld($world);
+    }
+});
+
+test('polls: Vorschläge, die schon vorbei sind -> 400 bei POST und PUT', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $past = ['options' => [['date' => '2020-01-01']]];
+            $res = plApi('admin', 'POST', [], plBody($world, $past));
+            if (isset($res['body']['id'])) {
+                $world['polls'][] = (int) $res['body']['id'];
+            }
+            assertStatus(400, $res);
+            assertSame('Der letzte vorgeschlagene Tag ist bereits abgelaufen.', $res['body']['message']);
+
+            $d = plOpenPoll($world);
+            $put = plApi('admin', 'PUT', ['id' => $d['id']], plBody($world, $past + ['revision' => $d['revision']]));
+            assertStatus(400, $put);
+            assertSame('Der letzte vorgeschlagene Tag ist bereits abgelaufen.', $put['body']['message']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
 test('Aufraeumen polls_api: keine Testreste', function () {
     $prefix = plPrefix();
     $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}polls WHERE title IN ('Probenwochenende', 'Neuer Titel')");

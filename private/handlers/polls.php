@@ -22,6 +22,14 @@ function pollsRespond(int $status, array $body): void
     echo json_encode($body, JSON_UNESCAPED_UNICODE);
 }
 
+/** Ein Vorschlagsende, das schon vorbei ist, ergäbe eine sofort beendete Abstimmung. */
+function pollAssertNotExpired(array $options): void
+{
+    if (pollExpiry($options) <= new DateTimeImmutable("now", new DateTimeZone("UTC"))) {
+        throw new InvalidArgumentException("Der letzte vorgeschlagene Tag ist bereits abgelaufen.");
+    }
+}
+
 /** Gruppen für die Auswahl im Dashboard. */
 function pollsGroupList(PDO $db, string $prefix): array
 {
@@ -274,6 +282,7 @@ function pollsCreate(PDO $db, $database, array $data, int $userId): void
     try {
         [$title, $description] = pollNormalizeText($data);
         $options = pollNormalizeOptions($data['options'] ?? null);
+        pollAssertNotExpired($options);
         $scope   = pollsNormalizeScope($db, $prefix, $data);
     } catch (InvalidArgumentException $e) {
         pollsRespond(400, ['success' => false, 'message' => $e->getMessage()]);
@@ -342,6 +351,7 @@ function pollsUpdate(PDO $db, $database, int $id, array $data): void
         try {
             [$title, $description] = pollNormalizeText($data);
             $options = pollNormalizeOptions($data['options'] ?? null);
+            pollAssertNotExpired($options);
             $scope   = pollsNormalizeScope($db, $prefix, $data);
         } catch (InvalidArgumentException $e) {
             $db->rollBack();

@@ -4305,6 +4305,65 @@ gelöscht, die aus der Abstimmung entstandenen Termine bleiben. `404` bei unbeka
 
 ---
 
+## Terminabstimmung öffentlich (poll_public)
+
+Seit FI-26. Die Seite, die Mitglieder über den Abstimmungslink öffnen — **ohne Anmeldung**, das
+64-stellige Token der Abstimmung ist der Zugang. Nur `POST` mit `Content-Type: application/json`,
+Rumpf höchstens 16 KiB, Antworten mit `Cache-Control: no-store`. Ist `polls_enabled` aus, ein Token
+unbekannt oder ungültig, antwortet jeder Aufruf `404` (nicht `FEATURE_DISABLED`). Die Antworten
+enthalten nie Namen von Mitgliedern. **Demo-Betrieb:** komplett gesperrt (`403`, `"demo": true`).
+
+Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
+
+### Abstimmung lesen
+
+`POST ?resource=poll_public` mit `{"action": "read", "token": "…"}`
+
+```json
+{
+  "success": true,
+  "data": {
+    "title": "Probenwochenende",
+    "description": "Wann passt es?",
+    "revision": "9c1f…",
+    "state": "open",
+    "options": [
+      {"option_id": 41, "date": "2031-06-12", "start_time": null, "end_time": null},
+      {"option_id": 42, "date": "2031-06-14", "start_time": "19:30", "end_time": "21:00"}
+    ],
+    "groups": [{"id": 3, "name": "Register Flöten"}],
+    "group_label": "Gruppe"
+  }
+}
+```
+
+`410`, wenn die Abstimmung abgelaufen oder abgeschlossen ist.
+
+### Abstimmen
+
+`POST ?resource=poll_public` mit
+
+```json
+{"action": "vote", "token": "…", "revision": "9c1f…", "group_id": 3,
+ "first_name": "Anna", "last_name": "Muster", "choices": [41, 42]}
+```
+
+`choices` sind die `option_id` der passenden Vorschläge (leer erlaubt, keine Dubletten). Das
+Mitglied wird über Vor- und Nachname in der gewählten Gruppe gefunden (Groß-/Kleinschreibung und
+Leerraum egal). Eine erneute Stimme desselben Mitglieds **ersetzt** die alte; bei „je Gruppe“
+zählt sie je Gruppe getrennt.
+
+- `201 {"success": true}`; bei Sichtbarkeit `counts` zusätzlich `"counts": {"41": 3, "42": 5}` —
+  Stimmen je Vorschlag der eigenen Gruppe (je Gruppe) bzw. aller (gemeinsam)
+- `400` bei ungültigen `choices`
+- `404` bei unbekanntem Token oder ausgeschalteter Funktion
+- `409` mit `reload: true`, wenn die Abstimmung seit dem Laden geändert wurde (`revision` weicht ab)
+- `410` bei abgelaufener oder abgeschlossener Abstimmung
+- `422`, wenn Name und Gruppe keinem Mitglied eindeutig zugeordnet werden können
+- `429` mit `Retry-After: 60` ab 30 Stimmen je Minute und Adresse
+
+---
+
 ## Fehlerbehandlung
 
 ### Typische Fehler-Responses

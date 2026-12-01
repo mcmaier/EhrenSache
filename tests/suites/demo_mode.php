@@ -144,7 +144,7 @@ test('Die Sperrliste entspricht der Spezifikation', function () {
         'change_password', 'change_pin', 'users', 'activate_user', 'user_status',
         'register', 'password_reset_request', 'settings', 'upload-logo',
         'import', 'cleanup', 'regenerate_token', 'update_check',
-        'calendar_feed', 'polls',
+        'calendar_feed', 'polls', 'poll_public',
     ], DEMO_WRITE_DENIED);
 });
 

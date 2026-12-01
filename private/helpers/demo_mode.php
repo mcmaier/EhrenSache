@@ -87,6 +87,8 @@ const DEMO_WRITE_DENIED = [
                               // unter der Projektdomain verbreiten; GET (Status) bleibt
     'polls',                  // Abstimmungen (FI-26): oeffentliche Abstimmungslinks unter der
                               // Projektdomain; GET (Liste) bleibt
+    'poll_public',            // Abstimmen ohne Konto (FI-26): Besucher fuellten fremde
+                              // Abstimmungen mit Stimmen; auch das Lesen ist ein POST
 ];
 
 /**

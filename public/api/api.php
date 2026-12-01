@@ -98,6 +98,7 @@ require_once '../../private/handlers/holidays.php';
 require_once '../../private/handlers/calendar.php';
 require_once '../../private/helpers/polls.php';
 require_once '../../private/handlers/polls.php';
+require_once '../../private/handlers/poll_public.php';
 
 
 // ============================================
@@ -185,7 +186,8 @@ if(!$apiToken && isset($_GET['api_token'])) {
 // 2. Nicht auf öffentlichem Endpoint (außer login/logout/register)
 // Der Kalender-Feed (FI-8) braucht keine Sitzung: Kalender-Apps nehmen keine
 // Cookies an, jeder Abruf legte sonst eine neue Sitzungsdatei an.
-if (!$apiToken && $resource !== 'calendar') {
+// Ebenso die oeffentliche Abstimmungsseite (FI-26): Besucher haben keine Sitzung.
+if (!$apiToken && $resource !== 'calendar' && $resource !== 'poll_public') {
     session_start();
 
     // Die Ablaufpruefung steht bei der Authentifizierung weiter unten. Hier ist
@@ -378,6 +380,12 @@ if (!$istAngemeldet) {
 // KALENDER-FEED (FI-8, oeffentlich; das Token in der URL ist der Zugang)
 if ($resource === 'calendar') {
     handleCalendarDownload($db, $database, $request_method, $calendarFeedOwner);
+    exit();
+}
+
+// TERMINABSTIMMUNG OHNE KONTO (FI-26, oeffentlich; das Token im Rumpf ist der Zugang)
+if ($resource === 'poll_public') {
+    handlePublicPoll($db, $database, $request_method);
     exit();
 }
 
