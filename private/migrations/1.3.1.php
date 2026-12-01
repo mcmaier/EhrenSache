@@ -40,8 +40,22 @@
  * Löschen ist unbedenklich, weil der Wert vollständig aus end_time und
  * member_id folgt und beim Neuanlegen aus den vorhandenen Zeilen entsteht.
  *
+ * Nur MariaDB (Nachtrag 2026-12-01): MySQL lehnt eine gespeicherte erzeugte
+ * Spalte ab, deren Basisspalte einen Fremdschlüssel mit ON DELETE CASCADE trägt
+ * -- member_id hat genau den. Die Umstellung scheiterte dort erst nach dem
+ * Löschen von Index und Spalte und ließ die Tabelle ohne den Schutz gegen zwei
+ * laufende Sitzungen zurück. Unter MySQL bleibt die Spalte deshalb VIRTUAL, wie
+ * es auch private/setup/ehrensache_db.sql für eine Neuinstallation anlegt. OI-1
+ * ist ohnehin nur unter MariaDB beobachtet.
+ *
  * Der Versionsstempel wird vom Aufrufer gesetzt (public/update/index.php).
  */
+
+/** Läuft die Verbindung gegen MariaDB (true) oder MySQL (false)? */
+function migrate_1_3_1_is_mariadb(PDO $pdo): bool
+{
+    return stripos((string) $pdo->query('SELECT VERSION()')->fetchColumn(), 'mariadb') !== false;
+}
 
 function migrate_1_3_1(PDO $pdo, string $prefix, string $configPath): array
 {
@@ -50,6 +64,12 @@ function migrate_1_3_1(PDO $pdo, string $prefix, string $configPath): array
 
     $tabelle = $prefix . 'work_sessions';
     $index   = $prefix . 'uq_running_session';
+
+    if (!migrate_1_3_1_is_mariadb($pdo)) {
+        $log[] = 'MySQL: Spalte <code>active_member</code> bleibt <code>VIRTUAL</code> – '
+               . 'MySQL erlaubt <code>STORED</code> hier wegen des Fremdschlüssels nicht';
+        return ['log' => $log, 'warnings' => $warn];
+    }
 
     // ---- Ist die Umstellung überhaupt nötig? ----
     $stmt = $pdo->prepare("

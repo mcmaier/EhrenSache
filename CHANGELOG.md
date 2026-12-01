@@ -41,6 +41,12 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - Die Neuinstallation unterstützt MySQL 8.4. Die erzeugte Spalte der
   Arbeitszeittabelle verwendet unter MySQL `VIRTUAL` und unter MariaDB `STORED`,
   damit der Fremdschlüssel mit `ON DELETE CASCADE` angelegt werden kann.
+- **Update unter MySQL: Migration 1.3.1 beschädigte die Arbeitszeittabelle.** Sie löschte
+  Unique-Index und Spalte `active_member` und scheiterte erst beim Neuanlegen als `STORED`
+  (Fehler 1215). Zurück blieb eine Tabelle ohne Schutz gegen zwei gleichzeitig laufende
+  Sitzungen eines Mitglieds. Unter MySQL lässt die Migration die Spalte jetzt `VIRTUAL`,
+  unter MariaDB stellt sie weiter auf `STORED` um. Die Suite `migration_1_3_1_db` führt
+  die Migration gegen die eingestellte Datenbank aus.
 
 ### Entfernt
 
