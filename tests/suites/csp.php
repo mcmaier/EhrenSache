@@ -62,6 +62,10 @@ $cspSurfaces = [
         'html' => ['/public/reset_password.php', '/public/verify_email.php'],
         'js'   => [],
     ],
+    'Abstimmung' => [
+        'html' => ['/public/abstimmung.html'],
+        'js'   => ['/public/js/poll_public.js', '/public/js/poll_dates.js'],
+    ],
 ];
 
 /** Ereignisnamen, deren on…-Attribut eine CSP ohne 'unsafe-inline' blockiert. */
@@ -171,6 +175,7 @@ $cspLocations = [
     'Dashboard'    => ['htaccess' => '/public/.htaccess',         'files' => 'index.html', 'url' => '/',           'script' => ["'self'"]],
     'Oeffentliche Seiten' => ['htaccess' => '/public/.htaccess', 'files' => '^(reset_password|verify_email)\.php$',
                               'url' => '/verify_email.php', 'more_urls' => ['/reset_password.php'], 'script' => ["'none'"]],
+    'Abstimmung'   => ['htaccess' => '/public/.htaccess',         'files' => 'abstimmung.html', 'url' => '/abstimmung.html', 'script' => ["'self'"]],
 ];
 
 /** Die eine CSP-Kopfzeile einer Oberflaeche, oder ein Testfehler. */
@@ -326,7 +331,7 @@ test('CSP: jede Oberflaeche hat genau eine scharfe Richtlinie', function () use 
 test('CSP: public/.htaccess setzt Richtlinien nur in Files-Abschnitten', function () use ($cspRoot) {
     // Auf Verzeichnisebene griffe eine Richtlinie auch in install/ und update/,
     // die nicht dafuer vorbereitet sind (Spec 2026-09-29).
-    $erlaubt = ['login.html', 'index.html', '^(reset_password|verify_email)\.php$'];
+    $erlaubt = ['login.html', 'index.html', 'abstimmung.html', '^(reset_password|verify_email)\.php$'];
     foreach (cspHeadersIn((string) sourceCode($cspRoot . '/public/.htaccess')) as $h) {
         assertTrue(in_array($h['files'], $erlaubt, true),
             'public/.htaccess setzt eine CSP ausserhalb der erlaubten Files-Abschnitte: ' . var_export($h['files'], true));

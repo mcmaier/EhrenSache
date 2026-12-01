@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--
+ * EhrenSache - Anwesenheitserfassung fürs Ehrenamt
+ *
+ * Copyright (c) 2026 Martin Maier
+ *
+ * Dieses Programm ist freie Software unter der GNU Affero General
+ * Public License, Version 3 (AGPL-3.0). Siehe LICENSE für Details.
+ *
+ * Teile: Christian (chadam77), PR 13, überarbeitet 2026-12
+ * -->
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Terminabstimmung · EhrenSache</title>
+    <link rel="stylesheet" href="css/abstimmung.css">
+    <script type="module" src="js/poll_public.js"></script>
+</head>
+<body>
+    <main>
+        <h1 id="pollTitle">Terminabstimmung</h1>
+        <p id="pollDescription" class="poll-description" hidden></p>
+        <p id="pollStatus" role="status">Abstimmung wird geladen …</p>
+        <noscript><p>Für die Teilnahme an der Abstimmung muss JavaScript aktiviert sein.</p></noscript>
+
+        <form id="pollVoteForm" hidden novalidate>
+            <fieldset id="pollIdentityFields">
+                <legend>Wer stimmt ab?</legend>
+                <label id="pollGroupLabel" for="pollGroup">Gruppe</label>
+                <select id="pollGroup" required>
+                    <option value="">Bitte wählen</option>
+                </select>
+                <label for="pollFirstName">Vorname</label>
+                <input id="pollFirstName" type="text" required maxlength="100" autocomplete="given-name">
+                <label for="pollLastName">Nachname</label>
+                <input id="pollLastName" type="text" required maxlength="100" autocomplete="family-name">
+            </fieldset>
+            <fieldset id="pollChoiceFields">
+                <legend>Welche Termine passen dir?</legend>
+                <div id="pollOptions" class="poll-options"></div>
+            </fieldset>
+            <p id="pollError" class="poll-error" role="alert"></p>
+            <div class="poll-buttons">
+                <button id="pollSubmit" type="submit">Stimme abgeben</button>
+            </div>
+        </form>
+
+        <section id="pollDone" hidden>
+            <div id="pollCounts" class="poll-counts"></div>
+            <div class="poll-buttons">
+                <button id="pollAgain" type="button" class="secondary">Weitere Stimme abgeben</button>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

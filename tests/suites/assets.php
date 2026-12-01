@@ -35,6 +35,7 @@ test('Alle Asset-Links mit ?v= tragen die aktuelle Version', function () use ($r
         '/public/login.html',
         '/public/checkin/index.html',
         '/public/station/index.html',
+        '/public/abstimmung.html',
     ];
 
     $found = 0;
@@ -206,7 +207,7 @@ test('Keine Oberflaeche laedt externe Skripte', function () use ($repoRoot) {
     //
     // Bis OI-17 lud die Check-in-PWA html5-qrcode von unpkg und war hier
     // ausgenommen; seither liegt es unter public/js/vendor/.
-    foreach (['/public/index.html', '/public/login.html', '/public/checkin/index.html', '/public/station/index.html'] as $rel) {
+    foreach (['/public/index.html', '/public/login.html', '/public/checkin/index.html', '/public/station/index.html', '/public/abstimmung.html'] as $rel) {
         $html = (string) sourceCode($repoRoot . $rel);
 
         preg_match_all('/<script[^>]*\ssrc="((?:https?:)?\/\/[^"]+)"/', $html, $m);
@@ -227,6 +228,7 @@ test('Jedes Script-Tag zeigt auf eine vorhandene Datei', function () use ($repoR
         '/public/login.html',
         '/public/checkin/index.html',
         '/public/station/index.html',
+        '/public/abstimmung.html',
     ];
 
     $fehlend = [];
@@ -262,6 +264,7 @@ test('Oeffnende und schliessende Container-Tags sind ausgeglichen', function () 
         '/public/login.html',
         '/public/checkin/index.html',
         '/public/station/index.html',
+        '/public/abstimmung.html',
     ];
 
     $schief = [];

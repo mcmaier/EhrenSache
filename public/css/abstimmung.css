@@ -1,0 +1,130 @@
+/*
+ * EhrenSache - Anwesenheitserfassung fürs Ehrenamt
+ *
+ * Copyright (c) 2026 Martin Maier
+ *
+ * Dieses Programm ist freie Software unter der GNU Affero General
+ * Public License, Version 3 (AGPL-3.0). Siehe LICENSE für Details.
+ *
+ * Teile: Christian (chadam77), PR 13, überarbeitet 2026-12
+ */
+
+:root {
+    color: #172534;
+    background: #edf2f6;
+    font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+    box-sizing: border-box;
+    max-width: 39rem;
+    margin: 2rem auto;
+    padding: clamp(1rem, 4vw, 2rem);
+    background: #fff;
+    border: 1px solid #d5dfe8;
+    border-radius: .75rem;
+}
+
+h1 {
+    font-size: clamp(1.45rem, 5vw, 2rem);
+    margin: 0 0 1rem;
+    overflow-wrap: anywhere;
+}
+
+.poll-description {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+legend {
+    margin-bottom: .65rem;
+    font-weight: 650;
+}
+
+label {
+    display: block;
+}
+
+.poll-option {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .6rem .65rem;
+    margin-bottom: .35rem;
+    border: 1px solid #d5dfe8;
+    border-radius: .35rem;
+    cursor: pointer;
+}
+
+.poll-option input {
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+input[type="text"], select {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: .55rem;
+    margin: .2rem 0 .75rem;
+    font: inherit;
+    border: 1px solid #8296a8;
+    border-radius: .35rem;
+}
+
+.poll-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65rem;
+    margin-top: 1rem;
+}
+
+button {
+    padding: .6rem 1rem;
+    font: inherit;
+    font-weight: 650;
+    color: white;
+    background: #205a88;
+    border: 1px solid #205a88;
+    border-radius: .35rem;
+    cursor: pointer;
+}
+
+button.secondary {
+    color: #205a88;
+    background: #fff;
+}
+
+button:disabled {
+    cursor: wait;
+    opacity: .7;
+}
+
+.poll-error {
+    color: #9c2525;
+}
+
+p:empty {
+    margin: 0;
+}
+
+.poll-options + .poll-option {
+    margin: .75rem 0 1rem;
+}
+
+.poll-counts p {
+    margin: .2rem 0;
+}
+
+.poll-option span {
+    overflow-wrap: anywhere;
+}

@@ -119,6 +119,12 @@ Options -Indexes
     <Files "login.html">
         Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     </Files>
+    # Oeffentliche Abstimmungsseite (FI-26): ohne Anmeldung, Token im URL-Fragment.
+    # no-referrer, damit der Link der Abstimmung nirgends als Referer landet.
+    <Files "abstimmung.html">
+        Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        Header always set Referrer-Policy "no-referrer"
+    </Files>
     # setifempty, nicht set: <Files "index.html"> trifft auch checkin/index.html
     # und station/index.html und wird nach deren .htaccess ausgewertet. Mit set
     # ueberschriebe die Dashboard-Richtlinie die eigene der PWA (dort z. B.
