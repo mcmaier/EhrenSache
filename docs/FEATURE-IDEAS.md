@@ -1266,8 +1266,9 @@ zurückgestellt: Anmeldung über WordPress (SSO), siehe OAuth/SSO in `project_hi
   landen, nur weil das Plugin installiert ist. Datenschutzfolgen in `DATENSCHUTZ.md` nachziehen.
 - **Keine Einbettung per iframe.** `X-Frame-Options: DENY` und `frame-ancestors 'none'` bleiben;
   das Plugin verlinkt, es bettet das Dashboard nicht ein.
-- **Lizenz im Plugin-Verzeichnis:** ob AGPL-3.0 zusammen mit der kommerziellen Lizenz dort
-  angenommen wird, ist ungeprüft. Ein schlanker Begleiter könnte auch einzeln unter GPL stehen,
+- **Lizenz im Plugin-Verzeichnis:** Seit 2026-12-01 steht EhrenSache nur noch unter der
+  AGPL-3.0, die Frage nach der Zweitlizenz entfällt. Ob das Verzeichnis ein Plugin unter
+  AGPL-3.0 annimmt, ist ungeprüft. Ein schlanker Begleiter könnte auch einzeln unter GPL stehen,
   da er keinen EhrenSache-Code enthält.
 - **Gibt es Nachfrage?** Ohne Anfragen von Vereinen genügt vorerst die Abo-URL aus FI-8, die
   sich mit vorhandenen ICS-Plugins für WordPress anzeigen lässt — mit dem Vorbehalt aus Punkt 1.

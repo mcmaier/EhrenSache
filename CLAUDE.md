@@ -20,7 +20,7 @@ statt sie hier zu duplizieren:
 | `CHANGELOG.md` | Versionshistorie | ja |
 | `SECURITY.md` | Meldeweg für Lücken, unterstützte Versionen, Offenlegungsgrenze | ja |
 | `DATENSCHUTZ.md` | DSGVO-Anforderungen, Löschfristen, Betroffenenrechte | ja |
-| `DISCLAIMER.md`, `LICENSE`, `COMMERCIAL-LICENSE.md` | Rechtliches | ja |
+| `DISCLAIMER.md`, `LICENSE` | Rechtliches | ja |
 | `public/checkin/README.md` | PWA für mobilen Check-in | ja |
 | `public/station/README.md` | PWA für die virtuelle Station (Kiosk) | ja |
 | `docs/DEMO.md` | **Öffentliche Demo betreiben: Installation, Einstellungen, Cronjob, Prüfliste** | ja |
@@ -52,9 +52,9 @@ eintragen — Ablauf in `SECURITY.md`.
 
 ## Lizenz
 
-Duales Lizenzmodell:
-- **AGPL-3.0** für gemeinnützige Organisationen (kostenlos, Änderungen müssen veröffentlicht werden)
-- **Kommerzielle Lizenz** für kommerzielle Nutzung
+Ausschließlich **AGPL-3.0** (seit 2026-12-01, vorher dual mit kommerzieller Lizenz; Begründung
+in `docs/project_history.md`, Kapitel 10). Beiträge kommen unter der AGPL herein, keine CLA.
+Keine Zusatzbeschränkungen formulieren (etwa „nur gemeinnützig“) — die AGPL lässt sie nicht zu.
 
 Jede PHP- und JS-Datei trägt den Copyright-Header (Vorlage: `public/js/app.js`) — bei neuen
 Dateien übernehmen.

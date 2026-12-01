@@ -4377,6 +4377,6 @@ bool checkIn(String totpCode) {
 
 **GitHub:** https://github.com/mcmaier/EhrenSache
 
-**Lizenz:** AGPL-3.0 (gemeinnützig) / Kommerzielle Lizenz verfügbar
+**Lizenz:** AGPL-3.0
 
 **Support:** Issues auf GitHub erstellen

@@ -77,7 +77,6 @@ public/js/vendor/
 
 ## Lizenz & Copyright
 
-- **Gemeinnützige Nutzung:** [AGPL-3.0](../../LICENSE)
-- **Kommerzielle Nutzung:** [Kommerzielle Lizenz](../../COMMERCIAL-LICENSE.md)
+- **Lizenz:** [AGPL-3.0](../../LICENSE)
 
 Copyright (c) 2026 Martin Maier

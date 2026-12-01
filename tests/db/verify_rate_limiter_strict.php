@@ -4,9 +4,8 @@
  *
  * Copyright (c) 2026 Martin Maier
  *
- * Dieses Programm ist unter der AGPL-3.0-Lizenz für gemeinnützige Nutzung
- * oder unter einer kommerziellen Lizenz verfügbar.
- * Siehe LICENSE und COMMERCIAL-LICENSE.md für Details.
+ * Dieses Programm ist freie Software unter der GNU Affero General
+ * Public License, Version 3 (AGPL-3.0). Siehe LICENSE für Details.
  *
  * Nicht Teil von tests/run.php, weil die Datei den SQL-Modus der Verbindung
  * umstellt und dafür eine eigene Verbindung mit DDL-Rechten braucht.

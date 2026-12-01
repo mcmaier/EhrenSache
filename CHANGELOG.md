@@ -9,6 +9,15 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Geändert
+
+- **Lizenz: nur noch AGPL-3.0.** Die kommerzielle Zweitlizenz entfällt, `COMMERCIAL-LICENSE.md`
+  ist entfernt. EhrenSache darf für jeden Zweck genutzt werden, auch kommerziell; wer es
+  verändert weitergibt oder über das Netz bereitstellt, legt den geänderten Quellcode unter der
+  AGPL-3.0 offen. Die bisherige Formulierung „AGPL-3.0 für gemeinnützige Nutzung“ ist aus
+  Dateiköpfen, README und API-Referenz gestrichen — die AGPL lässt keine solche Einschränkung
+  zu. Beiträge werden unter der AGPL-3.0 aufgenommen, eine CLA ist nicht nötig.
+
 ### Behoben
 
 - **Dashboard: Abmeldung wegen Inaktivität nach Export, Import oder Logo-Upload.** Diese

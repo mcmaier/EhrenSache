@@ -1,13 +1,11 @@
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0) [![Commercial License](https://img.shields.io/badge/Commercial-License%20Available-green.svg)](COMMERCIAL-LICENSE.md) [![Release](https://img.shields.io/github/v/release/mcmaier/EhrenSache)](https://github.com/mcmaier/EhrenSache/releases/latest)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0) [![Release](https://img.shields.io/github/v/release/mcmaier/EhrenSache)](https://github.com/mcmaier/EhrenSache/releases/latest)
 
 # EhrenSache
 
 **Moderne Zeit- und Anwesenheitserfassung für ehrenamtliche Organisationen**
 
-Entwickelt für gemeinnützige Organisationen, wie z.B. Musikvereine, Sportvereine, ... 
-Kostenlos unter AGPL-3.0 nutzbar.
-
-> **💼 Kommerziell nutzen?** Siehe [Lizenzierung](#-lizenzierung)
+Entwickelt für ehrenamtliche Organisationen, wie z.B. Musikvereine, Sportvereine, ... 
+Freie Software, kostenlos unter der AGPL-3.0 nutzbar — siehe [Lizenzierung](#-lizenzierung).
 
 ## Features
 
@@ -458,34 +456,18 @@ Bei Fragen oder Problemen bitte ein Issue auf GitHub erstellen.
 
 ## 📋 Lizenzierung
 
-EhrenSache ist unter einer **dualen Lizenz** verfügbar:
-
-### 🆓 Kostenlos für gemeinnützige Organisationen
-
-Gemeinnützige Vereine, Musikvereine, Sportvereine und andere ehrenamtliche 
-Organisationen können EhrenSache **kostenlos** unter der [AGPL-3.0-Lizenz](LICENSE) nutzen.
-
+EhrenSache ist freie Software und steht unter der
+**[GNU Affero General Public License, Version 3 (AGPL-3.0)](LICENSE)**.
 
 **Das bedeutet:**
-- ✅ Kostenlose Nutzung
+- ✅ Kostenlose Nutzung, für jeden Zweck
 - ✅ Quellcode einsehbar und anpassbar
 - ✅ Selbst-Hosting möglich
-- ⚠️ Änderungen müssen veröffentlicht werden (AGPL-Bedingung)
+- ⚠️ Wer EhrenSache verändert und weitergibt oder anderen über das Netz zur Nutzung
+  bereitstellt, muss den Quellcode der geänderten Fassung unter der AGPL-3.0 zugänglich machen
 
-### 💼 Kommerzielle Lizenz
-
-Für kommerzielle Nutzung ohne Offenlegungspflicht gemäß AGPL ist eine 
-**[Kommerzielle Lizenz](COMMERCIAL-LICENSE.md)** erforderlich.
-
-**Wann brauche ich eine kommerzielle Lizenz?**
-- Du hostest EhrenSache als kostenpflichtige Dienstleistung
-- Du integrierst EhrenSache in ein kommerzielles Produkt
-- Du möchtest Änderungen NICHT veröffentlichen
-- Du verkaufst EhrenSache-basierte Lösungen
-
-**Lizenzmodelle:**  
-Wir bieten flexible Einmal- und Jahreslizenzen, abgestimmt auf Ihr 
-Geschäftsmodell. Kontaktieren Sie uns für ein individuelles Angebot.
+Beiträge (Pull Requests) werden unter derselben Lizenz aufgenommen; eine gesonderte
+Rechteeinräumung (CLA) ist nicht nötig.
 
 ## ©️ Copyright
 

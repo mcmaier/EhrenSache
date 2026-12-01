@@ -1,4 +1,4 @@
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0) [![Commercial License](https://img.shields.io/badge/Commercial-License%20Available-green.svg)](../../COMMERCIAL-LICENSE.md)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 # EhrenSache - Checkin
 
@@ -149,10 +149,9 @@ deshalb „EhrenSache“, das Standardlogo und die Standardfarben.
 
 ## 📄 Lizenz & Copyright
 
-Entwickelt für gemeinnützige Organisationen, wie z.B. Musikvereine, Sportvereine, ... 
+Entwickelt für ehrenamtliche Organisationen, wie z.B. Musikvereine, Sportvereine, ... 
 
-- **Gemeinnützige Nutzung:** [AGPL-3.0](../../LICENSE)
-- **Kommerzielle Nutzung:** [Kommerzielle Lizenz](../../COMMERCIAL-LICENSE.md)
+- **Lizenz:** [AGPL-3.0](../../LICENSE)
 
 Copyright (c) 2026 Martin Maier
 

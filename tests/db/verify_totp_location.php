@@ -4,9 +4,8 @@
  *
  * Copyright (c) 2026 Martin Maier
  *
- * Dieses Programm ist unter der AGPL-3.0-Lizenz für gemeinnützige Nutzung
- * oder unter einer kommerziellen Lizenz verfügbar.
- * Siehe LICENSE und COMMERCIAL-LICENSE.md für Details.
+ * Dieses Programm ist freie Software unter der GNU Affero General
+ * Public License, Version 3 (AGPL-3.0). Siehe LICENSE für Details.
  *
  * Nicht Teil von tests/run.php: Gültige TOTP-Codes lassen sich nur mit dem
  * Secret der Station erzeugen, und das steht in der Datenbank.
