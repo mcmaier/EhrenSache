@@ -622,9 +622,13 @@ function previewInfoHtml(item) {
     if (p.type_id !== null && !p.responses_possible) {
         parts.push('<p class="poll-warning">Diese Terminart erlaubt keine Rückmeldungen.</p>');
     }
-    const conflicts = [...(p.conflicts ?? []),
-        ...closing.conflicts.filter(c => (c.group_id ?? null) === item.group_id)];
-    for (const c of conflicts) {
+    // Derselbe Konflikt kommt aus der Vorschau und aus der 409-Antwort: einmal zeigen.
+    const conflicts = new Map();
+    for (const c of [...(p.conflicts ?? []),
+        ...closing.conflicts.filter(c => (c.group_id ?? null) === item.group_id)]) {
+        conflicts.set(`${c.message}|${c.hint ?? ''}`, c);
+    }
+    for (const c of conflicts.values()) {
         parts.push(`<p class="poll-error">${escapeHtml(c.message)}${c.hint ? ' – ' + escapeHtml(c.hint) : ''}</p>`);
     }
     return parts.join('');
@@ -666,6 +670,43 @@ function renderCloseItems() {
     updateTakeResponses();
 }
 
+/**
+ * Zeichnet die Eintraege neu, nachdem eine Vorschau zurueckkam. Vorher werden
+ * die Eingaben uebernommen -- Titel, Ort und Name der neuen Terminart haben
+ * keinen Change-Handler, getipptes ginge sonst verloren. Fokus und Cursor
+ * bleiben im selben Feld.
+ */
+function refreshCloseItems() {
+    syncCloseItems();
+    const active = document.activeElement;
+    const box = active?.closest?.('.poll-close-item');
+    let focus = null;
+    if (box && view.closeItems.contains(box)) {
+        const cls = [...active.classList].find(c => c.startsWith('poll-item-'));
+        let caret = null;
+        try {
+            caret = [active.selectionStart, active.selectionEnd];
+        } catch {
+            caret = null;   // type="time" kennt keine Auswahl
+        }
+        focus = cls ? { index: box.dataset.index, cls, caret } : null;
+    }
+    renderCloseItems();
+    if (focus) {
+        const el = view.closeItems.querySelector(`.poll-close-item[data-index="${focus.index}"] .${focus.cls}`);
+        if (el) {
+            el.focus();
+            if (focus.caret && focus.caret[0] !== null) {
+                try {
+                    el.setSelectionRange(focus.caret[0], focus.caret[1]);
+                } catch {
+                    // Feld ohne Cursor
+                }
+            }
+        }
+    }
+}
+
 /** Das Haekchen sperrt, sobald eine gewaehlte, bestehende Terminart keine Rueckmeldung erlaubt. */
 function updateTakeResponses() {
     // Ohne type_id meldet die Vorschau responses_possible = true (neue Terminart
@@ -699,7 +740,7 @@ async function requestPreview() {
     const payload = previewPayload();
     const included = closing.items.filter(item => item.include);
     if (!payload.length) {
-        renderCloseItems();
+        refreshCloseItems();
         return;
     }
     const seq = ++previewSeq;
@@ -710,10 +751,12 @@ async function requestPreview() {
     }
     if (!result?.success) {
         view.closeError.textContent = result?.message || 'Die Vorschau konnte nicht geladen werden.';
-        renderCloseItems();
+        refreshCloseItems();
         return;
     }
     view.closeError.textContent = '';
+    // Was waehrend der Anfrage getippt wurde, zuerst in den Zustand
+    syncCloseItems();
     let again = false;
     result.data.items.forEach((preview, i) => {
         const item = included[i];
@@ -731,7 +774,7 @@ async function requestPreview() {
             again = true;
         }
     });
-    renderCloseItems();
+    refreshCloseItems();
     if (again) {
         await requestPreview();
     }

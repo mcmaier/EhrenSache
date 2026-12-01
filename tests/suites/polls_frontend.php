@@ -97,7 +97,9 @@ test('Abstimmungsseite: wird mit CSP und no-referrer ausgeliefert', function () 
     assertSame(200, $code, 'abstimmung.html nicht erreichbar');
     assertTrue(stripos($raw, "content-security-policy: default-src 'self'; script-src 'self'") !== false, 'CSP-Kopfzeile fehlt');
     assertTrue(stripos($raw, 'referrer-policy: no-referrer') !== false, 'Referrer-Policy fehlt');
-    foreach (['/js/v1.23.1/poll_public.js', '/js/v1.23.1/poll_dates.js', '/css/v1.23.1/abstimmung.css'] as $p) {
+    $version = json_decode((string) rawSource($plRoot . '/version.json'), true)['version'] ?? '';
+    assertTrue($version !== '', 'version.json ohne version');
+    foreach (["/js/v{$version}/poll_public.js", "/js/v{$version}/poll_dates.js", "/css/v{$version}/abstimmung.css"] as $p) {
         $ch = curl_init($base . $p);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_PROXY => '']);
         curl_exec($ch);
@@ -187,4 +189,28 @@ test('Dashboard: Link im Format abstimmung.html#<token>, neue Terminart nur fuer
     assertTrue(str_contains($js, "'abstimmung.html#'"), 'Link abstimmung.html#<token> fehlt');
     assertTrue(preg_match('/\bisAdmin\b/', $js) === 1, 'polls.js unterscheidet Admin und Manager nicht (new_type nur Admin)');
     assertTrue(str_contains($js, 'new_type'), 'polls.js sendet nie new_type');
+});
+
+test('Dashboard: Vorschau uebernimmt Eingaben vor dem Neuzeichnen und zeigt Konflikte einmal', function () use ($plRoot) {
+    // Titel, Ort und Name der neuen Terminart haben keinen Change-Handler: Kam die
+    // Vorschau zurueck, setzte renderCloseItems() sie auf den alten Stand zurueck.
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    $fn = static function (string $name) use ($js): string {
+        $start = strpos($js, $name . '(');
+        assertTrue($start !== false, $name . '() nicht gefunden');
+        $end = preg_match('/\n(?:export\s+)?(?:async\s+)?function\s/', $js, $m, PREG_OFFSET_CAPTURE, $start + 1)
+            ? $m[0][1] : strlen($js);
+        return substr($js, $start, $end - $start);
+    };
+    $preview = $fn('async function requestPreview');
+    assertTrue(!str_contains($preview, 'renderCloseItems()'), 'requestPreview() zeichnet ohne Uebernahme der Eingaben neu');
+    $afterAwait = substr($preview, (int) strpos($preview, 'await apiCall('));
+    assertTrue(strpos($afterAwait, 'syncCloseItems()') !== false
+        && strpos($afterAwait, 'syncCloseItems()') < strpos($afterAwait, 'item.preview = preview'),
+        'requestPreview() uebernimmt die Eingaben nicht, bevor es die Vorschau einsetzt');
+    $refresh = $fn('function refreshCloseItems');
+    assertTrue(strpos($refresh, 'syncCloseItems()') < strpos($refresh, 'renderCloseItems()'), 'refreshCloseItems() synchronisiert nicht vor dem Zeichnen');
+    assertTrue(str_contains($refresh, '.focus()'), 'refreshCloseItems() stellt den Fokus nicht wieder her');
+    $info = $fn('function previewInfoHtml');
+    assertTrue(str_contains($info, 'new Map()'), 'Konflikte aus Vorschau und 409 werden nicht zusammengefasst');
 });
