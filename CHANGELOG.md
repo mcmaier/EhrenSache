@@ -25,6 +25,19 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Server, nicht den Countdown oben rechts. Nach einem langen Import konnte das Dashboard
   deshalb abmelden, obwohl die Sitzung noch lief. Sie setzen den Countdown jetzt ebenfalls
   zurück.
+- **Datenbanken in Standardeinstellung (MySQL 8, MariaDB mit `STRICT_TRANS_TABLES`).**
+  Terminarten und Gruppen ließen sich dort nicht anlegen bzw. speichern: Ein `false` aus
+  dem Formular kam als leere Zeichenkette in einer Zahlenspalte an (Fehler 1366). Alle
+  Verbindungen wandeln Wahrheitswerte jetzt an einer Stelle in 0 und 1
+  (`private/helpers/database.php`).
+- **Zeitzone der Datenbank.** Läuft der Datenbankserver in einer anderen Zeitzone als PHP
+  (bei Hostern oft UTC), rechneten Terminbeginn, Check-in-Fenster, Rückmeldefristen und die
+  Sperre der Station um Stunden versetzt. Jede Verbindung übernimmt jetzt die Zeitzone von
+  PHP. Bestehende Zeitstempel, die der Server früher in seiner eigenen Zeitzone geschrieben
+  hat, bleiben unverändert.
+- **MySQL 8: Anwesenheitsliste je Mitglied blieb leer.** Der Spaltenname `groups` ist dort
+  ein reserviertes Wort, die Abfrage brach ab. Die Suite `database_compat` wacht über
+  reservierte Wörter, die Umwandlung der Wahrheitswerte und die Zeitzone.
 
 ### Entfernt
 

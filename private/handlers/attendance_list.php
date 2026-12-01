@@ -180,7 +180,7 @@ function handleAttendanceList($db, $database, $method, $id) {
         $memberActivityWhere = getMemberActivityWhereYear($year, 'm');
         $stmt = $db->prepare("
             SELECT m.member_id, m.name, m.surname, m.member_number,
-                   GROUP_CONCAT(DISTINCT mg.group_name ORDER BY mg.group_name SEPARATOR ', ') as groups,
+                   GROUP_CONCAT(DISTINCT mg.group_name ORDER BY mg.group_name SEPARATOR ', ') as `groups`,
                    GROUP_CONCAT(DISTINCT mga.group_id) as group_ids
             FROM {$prefix}members m
             LEFT JOIN {$prefix}member_group_assignments mga ON m.member_id = mga.member_id
