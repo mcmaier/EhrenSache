@@ -38,6 +38,9 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - **MySQL 8: Anwesenheitsliste je Mitglied blieb leer.** Der Spaltenname `groups` ist dort
   ein reserviertes Wort, die Abfrage brach ab. Die Suite `database_compat` wacht über
   reservierte Wörter, die Umwandlung der Wahrheitswerte und die Zeitzone.
+- Die Neuinstallation unterstützt MySQL 8.4. Die erzeugte Spalte der
+  Arbeitszeittabelle verwendet unter MySQL `VIRTUAL` und unter MariaDB `STORED`,
+  damit der Fremdschlüssel mit `ON DELETE CASCADE` angelegt werden kann.
 
 ### Entfernt
 
