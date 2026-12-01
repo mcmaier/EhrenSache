@@ -418,22 +418,45 @@ function responsesFetchAppointment($db, $database, int $appointmentId): ?array
  */
 function responsesFetchExpected($db, $database, int $appointmentId): array
 {
+    $prefix = $database->table('');
+    $stmt = $db->prepare("SELECT type_id, date FROM {$prefix}appointments WHERE appointment_id = ?");
+    $stmt->execute([$appointmentId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if ($row === false || $row['type_id'] === null) {
+        return [];   // ohne Terminart gibt es keine erwarteten Mitglieder
+    }
+
+    return responsesFetchExpectedFor($db, $database, (int) $row['type_id'], (string) $row['date']);
+}
+
+/**
+ * Wie responsesFetchExpected(), aber fuer eine Terminart und einen Tag, ohne
+ * dass der Termin schon existiert (Abschluss einer Terminabstimmung, FI-26).
+ */
+function responsesFetchExpectedFor($db, $database, int $typeId, string $date): array
+{
+    // Das Datum geht als Literal in die Abfrage (die Aktivitaetsregel nutzt es
+    // mehrfach), deshalb strikt auf YYYY-MM-DD geprueft -- wie memberIsActiveOn().
+    $parsed = DateTime::createFromFormat('!Y-m-d', $date);
+    if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+        throw new InvalidArgumentException("responsesFetchExpectedFor: invalid date '{$date}'");
+    }
+
     $prefix      = $database->table('');
-    $activity    = getMemberActivityWhere('m', 'a.date');
+    $activity    = getMemberActivityWhere('m', "'" . $date . "'", false, $database);
     $assignments = groupAssignmentsSql($database);
-    $activeOn    = groupAssignmentActiveOn('mga', 'a.date');
+    $activeOn    = groupAssignmentActiveOn('mga', "'" . $date . "'");
 
     $stmt = $db->prepare("
         SELECT m.member_id, m.name, m.surname, g.group_id, g.group_name
-        FROM {$prefix}appointments a
-        JOIN {$prefix}appointment_type_groups atg ON atg.type_id = a.type_id
+        FROM {$prefix}appointment_type_groups atg
         JOIN {$assignments} mga ON mga.group_id = atg.group_id AND {$activeOn}
         JOIN {$prefix}member_groups g ON g.group_id = mga.group_id
         JOIN {$prefix}members m ON m.member_id = mga.member_id AND {$activity}
-        WHERE a.appointment_id = ?
+        WHERE atg.type_id = ?
         ORDER BY g.group_name, m.surname, m.name
     ");
-    $stmt->execute([$appointmentId]);
+    $stmt->execute([$typeId]);
 
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }

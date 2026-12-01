@@ -15,6 +15,7 @@ function handleAppointments($db, $database, $method, $id) {
 
     $prefix = $database->table('');
     require_once __DIR__ . '/../helpers/appointment_attendance.php';
+    require_once __DIR__ . '/../helpers/appointment_create.php';
 
     switch($method) {
         case 'GET':
@@ -226,60 +227,28 @@ function handleAppointments($db, $database, $method, $id) {
                 }
             }
 
-            // Titel, Datum, Beginn, Beschreibung und Terminart pruefen, bevor
-            // irgendetwas geschrieben wird. Fehlende Felder kommen als null an.
-            [$core, $fehler] = appointmentNormalizeCore([
+            $created = appointmentCreate($db, $database, [
                 'title'       => $data->title ?? null,
                 'date'        => $data->date ?? null,
                 'start_time'  => $data->start_time ?? null,
                 'description' => $data->description ?? null,
                 'type_id'     => $data->type_id ?? null,
-            ]);
+                'location'    => $data->location ?? null,
+                'end_time'    => $data->end_time ?? null,
+            ], getCurrentUserId());
 
-            // Ohne Angabe gilt die Standard-Terminart.
-            $typeId = null;
-            if ($fehler === null) {
-                $typeId = $core['type_id'] ?? seriesDefaultTypeId($db, $prefix);
-                if ($core['type_id'] !== null && !seriesTypeExists($db, $prefix, $core['type_id'])) {
-                    $fehler = 'Die Terminart existiert nicht';
-                }
-            }
-
-            // Ort und Ende (FI-23).
-            $location = null;
-            $endTime = null;
-            if ($fehler === null) {
-                [$location, $fehler] = appointmentNormalizeLocation($data->location ?? null);
-            }
-            if ($fehler === null) {
-                [$endTime, $fehler] = appointmentNormalizeEndTime($data->end_time ?? null, $core['start_time']);
-            }
-            if ($fehler !== null) {
-                http_response_code(400);
-                echo json_encode(["message" => $fehler], JSON_UNESCAPED_UNICODE);
-                break;
-            }
-
-            // Dublettenpruefung: gleiche Terminart im Toleranzfenster (appointment_rules.php).
-            $tolerance = checkinToleranceHours($db, $database);
-            $conflict = findAppointmentConflict($db, $prefix, $core['date'], $core['start_time'],
-                                                $typeId, $tolerance);
-            if ($conflict) {
-                http_response_code(409);
-                echo json_encode(appointmentConflictBody($conflict, $tolerance));
-                break;
-            }
-
-            $stmt = $db->prepare("INSERT INTO {$prefix}appointments (title, type_id, description, location, date,
-                                  start_time, end_time, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            $createdBy = getCurrentUserId();
-            if($stmt->execute([$core['title'], $typeId, $core['description'], $location, $core['date'],
-                               $core['start_time'], $endTime, $createdBy])) {
+            if ($created['ok']) {
                 http_response_code(201);
-                echo json_encode(["message" => "Appointment created", "id" => $db->lastInsertId()]);
-            } else {
+                echo json_encode(["message" => "Appointment created", "id" => (string) $created['id']]);
+            } elseif ($created['status'] === 500) {
                 http_response_code(500);
                 echo json_encode(["message" => "Failed to create appointment"]);
+            } elseif ($created['status'] === 400) {
+                http_response_code(400);
+                echo json_encode($created['body'], JSON_UNESCAPED_UNICODE);
+            } else {
+                http_response_code($created['status']);
+                echo json_encode($created['body']);
             }
             break;
             
