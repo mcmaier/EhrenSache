@@ -3015,6 +3015,12 @@ body:has(.modal.active) {
     box-shadow: 0 2px 8px rgba(0,0,0,0.1), 0 0 0 2px var(--warning);
 }
 
+/* Abstimmungen haben noch keine Terminart -- neutraler Rand statt Primaerfarbe,
+   damit sie nicht wie ein fester Termin einer bestimmten Art wirken. */
+.response-card.poll-card {
+    border-left-color: var(--text-light);
+}
+
 .response-card__head {
     display: flex;
     justify-content: space-between;
