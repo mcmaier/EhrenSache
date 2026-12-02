@@ -136,3 +136,46 @@ test('Node-Tests der Abstimmungen in der App', function () use ($pollRepo) {
     exec('node --test ' . escapeshellarg($test) . ' 2>&1', $out, $rc);
     assertSame(0, $rc, "node --test meldet Fehler:\n" . implode("\n", $out));
 });
+
+test('Abstimmungskarte klappt wie die Terminkarte auf und zu', function () use ($pollRepo) {
+    $js = pollAppJs($pollRepo);
+    $card = pollFunctionBody($js, 'pollCardEl');
+    assertTrue(str_contains($card, "pollEl('details'"), 'Die Karte muss ein details-Element sein');
+    assertTrue(str_contains($card, "pollEl('summary', 'response-card__summary')"), 'Kopf der Karte ist keine summary');
+    assertTrue(str_contains($card, 'pollsExpanded.has('), 'Aufklappzustand wird beim Neuaufbau nicht aus pollsExpanded gelesen');
+    assertTrue(str_contains($card, 'card.open ='), 'Der Zustand wird nicht gesetzt (sonst klappt ein Neuaufbau alles zu)');
+    assertTrue(!str_contains($card, 'card.open = true'), 'Die Karte darf nicht fest aufgeklappt werden');
+    // Ankreuzfelder und Knopf gehoeren in den Rumpf, nicht in die summary -- sonst klappt ein Tipp darauf die Karte.
+    $summaryEnd = strpos($card, 'card.appendChild(summary)');
+    assertTrue($summaryEnd !== false, 'summary wird nicht an die Karte gehaengt');
+    assertTrue(strpos($card, "type = 'checkbox'") > $summaryEnd, 'Ankreuzfelder stehen vor dem Ende der summary');
+    assertTrue(strpos($card, "'poll-card__save'") > $summaryEnd, 'Der Speichern-Knopf steht in der summary');
+    assertTrue(!str_contains($card, 'summary.appendChild(button)') && !str_contains($card, 'summary.appendChild(options)'),
+        'Bedienelemente duerfen nicht in der summary stehen');
+
+    $render = pollFunctionBody($js, 'renderPolls');
+    assertTrue(str_contains($render, "addEventListener('toggle'"), 'renderPolls() merkt Auf- und Zuklappen nicht');
+    assertTrue(str_contains($render, 'pollsExpanded.delete('), 'Zuklappen entfernt den Zustand nicht');
+    assertTrue(str_contains($render, 'pollsExpanded.add('), 'Aufklappen merkt den Zustand nicht');
+    assertTrue(str_contains(pollFunctionBody($js, 'resetResponsesTab'), 'pollsExpanded.clear()'), 'Abmelden leert pollsExpanded nicht');
+
+    // loadPolls()/savePoll() duerfen den Zustand nie auf "offen" zwingen.
+    $loads = pollFunctionBody($js, 'loadPolls') . pollFunctionBody($js, 'savePoll');
+    assertTrue(!str_contains($loads, 'pollsExpanded.add('), 'Laden/Speichern klappt die Karte auf');
+    // Der Klickweg reagiert nur auf den Speichern-Knopf.
+    assertTrue(str_contains(pollFunctionBody($js, 'onPollsClick'), "closest('.poll-card__save')"), 'onPollsClick() reagiert auf mehr als den Knopf');
+});
+
+test('Abstimmungskarte nutzt die Farben der Terminkarte, keine eigenen', function () use ($pollRepo) {
+    $css = (string) sourceCode($pollRepo . '/public/checkin/css/style.css');
+    preg_match_all('/^\.(?:poll-[a-z_-]+|polls-section)[^{]*\{[^}]*\}/m', $css, $blocks);
+    assertTrue($blocks[0] !== [], 'Keine .poll-*-Regeln gefunden');
+    foreach ($blocks[0] as $block) {
+        if (strpos($block, 'color') === false && strpos($block, 'background') === false) {
+            continue;
+        }
+        assertTrue(!preg_match('/#[0-9a-fA-F]{3,8}\b|rgba?\(/', $block), "Fest codierte Farbe in: " . strtok($block, '{'));
+    }
+    $js = pollAppJs($pollRepo);
+    assertTrue(str_contains(pollFunctionBody($js, 'pollCardEl'), "'response-card poll-card"), 'Die Karte traegt nicht die Klasse response-card');
+});

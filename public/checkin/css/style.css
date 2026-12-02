@@ -2930,13 +2930,6 @@ body:has(.modal.active) {
     margin-bottom: 24px;
 }
 
-.poll-card__description,
-.poll-card__until {
-    margin: 6px 0 0;
-    font-size: 13px;
-    color: #607d8b;
-}
-
 .poll-card__options {
     display: flex;
     flex-direction: column;
@@ -2963,14 +2956,14 @@ body:has(.modal.active) {
 .poll-option__count {
     margin-left: auto;
     font-size: 12px;
-    color: #607d8b;
+    color: var(--text-light);
     white-space: nowrap;
 }
 
 .poll-card__confirm {
     margin: 8px 0 0;
     font-size: 13px;
-    color: #1c6b36;
+    color: var(--success);
 }
 
 .poll-card__save {

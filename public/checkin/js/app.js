@@ -5408,6 +5408,7 @@ let openPolls = [];
 const pollsDrafts = new Map();    // pollKey -> { revision, ids: number[] }
 const pollsConfirmed = new Set(); // pollKey, nach erfolgreichem Speichern
 const pollsSaving = new Set();    // pollKey, Speichern laeuft
+const pollsExpanded = new Set();  // pollKey, aufgeklappte Karten (wie responsesExpanded)
 
 function resetResponsesTab() {
     responsesGeneration++;
@@ -5416,6 +5417,7 @@ function resetResponsesTab() {
     pollsDrafts.clear();
     pollsConfirmed.clear();
     pollsSaving.clear();
+    pollsExpanded.clear();
     renderPolls();
     responsesInFlight.clear();
     responsesPending.clear();
@@ -5621,6 +5623,14 @@ function renderPolls() {
 
     list.replaceChildren(...openPolls.map(pollCardEl));
     section.hidden = openPolls.length === 0;
+    // Aufklappzustand merken wie bei den Terminkarten. "toggle" steigt nicht
+    // auf, Klicks auf Ankreuzfelder und Knopf im Rumpf loesen es nicht aus.
+    list.querySelectorAll('.poll-card').forEach(el => {
+        el.addEventListener('toggle', () => {
+            if (el.open) pollsExpanded.add(el.dataset.pollKey);
+            else pollsExpanded.delete(el.dataset.pollKey);
+        });
+    });
 }
 
 /** Karte einer Abstimmung: Titel, Beschreibung, Vorschlaege als Ankreuzfelder, Knopf. */
@@ -5630,16 +5640,27 @@ function pollCardEl(entry) {
     const draft = pollsDrafts.get(key);
     const checked = new Set((draft ? draft.ids : (entry.my_choices || [])).map(Number));
 
-    const card = pollEl('div', 'response-card poll-card' + (voted ? '' : ' is-open'));
+    // Aufbau wie die Terminkarte: details mit summary (Kopf) und Rumpf.
+    const card = pollEl('details', 'response-card poll-card' + (voted ? '' : ' is-open'));
     card.dataset.pollKey = key;
+    card.open = pollsExpanded.has(key);
 
+    const summary = pollEl('summary', 'response-card__summary');
     const head = pollEl('div', 'response-card__head');
     head.appendChild(pollEl('strong', '', entry.title));
-    if (entry.group_name) head.appendChild(pollEl('span', 'response-chip response-chip--muted', entry.group_name));
-    card.appendChild(head);
+    head.appendChild(pollEl('span', '', `bis ${snapshotPollUntil(entry.expires_at)}`));
+    summary.appendChild(head);
+    const meta = pollEl('div', 'response-card__meta');
+    if (entry.group_name) meta.appendChild(pollEl('span', '', entry.group_name));
+    meta.appendChild(voted
+        ? pollEl('span', 'response-chip response-chip--yes', 'abgestimmt')
+        : pollEl('span', 'response-chip response-chip--open', 'offen'));
+    summary.appendChild(meta);
+    card.appendChild(summary);
 
-    if (entry.description) card.appendChild(pollEl('p', 'poll-card__description', entry.description));
-    card.appendChild(pollEl('p', 'poll-card__until', `Abstimmen bis ${snapshotPollUntil(entry.expires_at)}`));
+    const body = pollEl('div', 'response-card__body');
+    card.appendChild(body);
+    if (entry.description) body.appendChild(pollEl('div', 'response-card__desc', entry.description));
 
     const options = pollEl('div', 'poll-card__options');
     for (const o of entry.options || []) {
@@ -5655,21 +5676,21 @@ function pollCardEl(entry) {
         }
         options.appendChild(label);
     }
-    card.appendChild(options);
+    body.appendChild(options);
 
     if (pollsConfirmed.has(key)) {
         const ok = pollEl('p', 'poll-card__confirm', '✓ Deine Stimme ist gespeichert.');
         ok.setAttribute('role', 'status');
-        card.appendChild(ok);
+        body.appendChild(ok);
     }
 
     const button = pollEl('button', 'poll-card__save', voted ? 'Stimme ändern' : 'Stimme speichern');
     button.type = 'button';
     button.dataset.pollKey = key;
     button.disabled = !navigator.onLine || pollsSaving.has(key);
-    card.appendChild(button);
+    body.appendChild(button);
 
-    if (!navigator.onLine) card.appendChild(pollEl('p', 'response-card__offline', 'Ohne Netz ist keine Abstimmung möglich.'));
+    if (!navigator.onLine) body.appendChild(pollEl('p', 'response-card__offline', 'Ohne Netz ist keine Abstimmung möglich.'));
     return card;
 }
 
@@ -5680,7 +5701,7 @@ function refreshPollCards() {
         if (button) button.disabled = !navigator.onLine || pollsSaving.has(card.dataset.pollKey);
         const notice = card.querySelector('.response-card__offline');
         if (!navigator.onLine && !notice) {
-            card.appendChild(pollEl('p', 'response-card__offline', 'Ohne Netz ist keine Abstimmung möglich.'));
+            card.querySelector('.response-card__body')?.appendChild(pollEl('p', 'response-card__offline', 'Ohne Netz ist keine Abstimmung möglich.'));
         } else if (navigator.onLine && notice) {
             notice.remove();
         }
