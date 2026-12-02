@@ -12,6 +12,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../lib/cleanup.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -28,7 +29,7 @@ function spCreate(string $resource, array $body): array
 
 function spDelete(string $resource, int $id): void
 {
-    apiRequest('DELETE', $resource, ['token' => apiToken('admin'), 'query' => ['id' => $id]]);
+    cleanupDelete($resource, $id);
 }
 
 function spGroupIdsOf(int $memberId): array
@@ -113,7 +114,7 @@ test('Gruppen eines Registers: anlegen, lesen, Regeln', function () {
         assertStatus(200, $res);
         assertSame([], spGroup($r)['parent_group_ids'] ?? null, 'gewoehnlich: keine Zuordnungen');
     } finally {
-        foreach (array_reverse($ids) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('member_groups', array_reverse($ids)));
     }
 });
 
@@ -163,8 +164,7 @@ test('Mitgliedschaftsregel: nachtraegliche Zuordnung (eine Gruppe ergaenzt, mehr
         assertSame([], $body['group_warnings'] ?? null);
         assertSame([$g], spGroup((int) $body['id'])['parent_group_ids'] ?? null);
     } finally {
-        foreach ($members as $id) { spDelete('members', $id); }
-        foreach (array_reverse($groups) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('members', $members), cleanupDeleteEach('member_groups', array_reverse($groups)));
     }
 });
 
@@ -190,8 +190,7 @@ test('Mitgliedschaftsregel: POST und PUT members ziehen die Gruppe nach', functi
         $exp = [$g, $h, $r]; sort($exp);
         assertSame($exp, spGroupIdsOf($m1), 'Register gewinnt bei einer Gruppe');
     } finally {
-        foreach ($members as $id) { spDelete('members', $id); }
-        foreach (array_reverse($groups) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('members', $members), cleanupDeleteEach('member_groups', array_reverse($groups)));
     }
 });
 
@@ -231,8 +230,7 @@ test('Mitgliedschaftsregel: Register mit zwei Gruppen warnt bei POST und PUT mem
         assertSame([], $res['body']['group_warnings'] ?? null);
         assertSame([], $res['body']['added_groups'] ?? null);
     } finally {
-        foreach ($members as $id) { spDelete('members', $id); }
-        foreach (array_reverse($groups) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('members', $members), cleanupDeleteEach('member_groups', array_reverse($groups)));
     }
 });
 
@@ -257,8 +255,7 @@ test('Mitgliedschaftsregel: Ergebnis haengt nicht von der Reihenfolge der Regist
         assertSame([['member_id' => $m, 'group_id' => $g]], $body['added_groups'] ?? null);
         assertSame([], $body['group_warnings'] ?? null, 'R2 hat durch R1 seine Gruppe G, keine Warnung');
     } finally {
-        foreach ($members as $id) { spDelete('members', $id); }
-        foreach (array_reverse($groups) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('members', $members), cleanupDeleteEach('member_groups', array_reverse($groups)));
     }
 });
 
@@ -318,18 +315,34 @@ test('Mitgliedschaftsregel: CSV-Import zieht die Gruppe nach und meldet Warnunge
         assertSame([['member_id' => $ids[$numbers[0]], 'group_id' => $g, 'member_name' => "Eins {$s}, Sp"]], $res['body']['added_groups'] ?? null);
         assertSame([['member_id' => $ids[$numbers[1]], 'subgroup_id' => $r2, 'member_name' => "Zwei {$s}, Sp"]], $res['body']['group_warnings'] ?? null);
     } finally {
-        foreach (apiRequest('GET', 'members', ['token' => apiToken('admin')])['body'] ?? [] as $m) {
-            if (in_array($m['member_number'] ?? '', $numbers, true)) {
-                spDelete('members', (int) $m['member_id']);
-            }
-        }
-        $logs = apiRequest('GET', 'import_logs', ['token' => apiToken('admin')])['body'] ?? [];
-        foreach ($logs['logs'] ?? $logs as $log) {
-            if (($log['filename'] ?? '') === 'sp_import.csv') {
-                spDelete('import_logs', (int) $log['log_id']);
-            }
-        }
-        foreach (array_reverse($groups) as $id) { spDelete('member_groups', $id); }
+        // Die importierten Mitglieder kennt der Test nur ueber ihre Nummer. Eine
+        // gescheiterte Liste darf nicht still als "nichts zu loeschen" gelten --
+        // am 01.12.2026 blieben so zwei Import-Mitglieder stehen.
+        cleanupAll(
+            static function () use ($numbers): void {
+                $list = apiRequest('GET', 'members', ['token' => apiToken('admin')]);
+                assertStatus(200, $list, 'Mitgliederliste zum Aufraeumen');
+                $ids = [];
+                foreach ($list['body'] as $m) {
+                    if (in_array($m['member_number'] ?? '', $numbers, true)) {
+                        $ids[] = (int) $m['member_id'];
+                    }
+                }
+                cleanupAll(cleanupDeleteEach('members', $ids));
+            },
+            static function (): void {
+                $logs = apiRequest('GET', 'import_logs', ['token' => apiToken('admin')]);
+                assertStatus(200, $logs, 'Importprotokolle zum Aufraeumen');
+                $ids = [];
+                foreach ($logs['body']['logs'] ?? $logs['body'] as $log) {
+                    if (($log['filename'] ?? '') === 'sp_import.csv') {
+                        $ids[] = (int) $log['log_id'];
+                    }
+                }
+                cleanupAll(cleanupDeleteEach('import_logs', $ids));
+            },
+            cleanupDeleteEach('member_groups', array_reverse($groups)),
+        );
     }
 });
 
@@ -371,7 +384,7 @@ test('Gruppen eines Registers: Selbstbezug, Duplikate, Ziffern-Strings, Rechte, 
         $res = spPutGroup(999999999, "SP U {$s}", []);
         assertStatus(404, $res, 'unbekannte Gruppe');
     } finally {
-        foreach (array_reverse($ids) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('member_groups', array_reverse($ids)));
     }
 });
 
@@ -402,7 +415,6 @@ test('members: group_ids muss eine Liste ganzer Zahlen sein (400, nichts gespeic
         }
         assertSame([$g], spGroupIdsOf($m), 'abgewiesenes PUT laesst die Zuordnung unberuehrt');
     } finally {
-        foreach ($members as $id) { spDelete('members', $id); }
-        foreach (array_reverse($groups) as $id) { spDelete('member_groups', $id); }
+        cleanupAll(cleanupDeleteEach('members', $members), cleanupDeleteEach('member_groups', array_reverse($groups)));
     }
 });

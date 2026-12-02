@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../lib/cleanup.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -118,21 +119,24 @@ test('statistics_report: Sonderzeichen im Gruppennamen werden maskiert', functio
     $admin     = apiToken('admin');
     $groupName = '<b>Test</b> & "Co" ' . uniqid();
 
-    $groupRes = apiRequest('POST', 'member_groups', [
-        'token' => $admin,
-        'body'  => ['group_name' => $groupName],
-    ]);
-    assertStatus(201, $groupRes, 'Testgruppe konnte nicht angelegt werden');
-    $groupId = (int) $groupRes['body']['id'];
-
-    $typeRes = apiRequest('POST', 'appointment_types', [
-        'token' => $admin,
-        'body'  => ['type_name' => 'XSS-Test-Terminart ' . uniqid(), 'group_ids' => [$groupId]],
-    ]);
-    assertStatus(201, $typeRes, 'Test-Terminart konnte nicht angelegt werden');
-    $typeId = (int) $typeRes['body']['id'];
-
+    // Anlegen innerhalb von try: Scheitert die Terminart, muss die Gruppe trotzdem weg.
+    $groupId = null;
+    $typeId  = null;
     try {
+        $groupRes = apiRequest('POST', 'member_groups', [
+            'token' => $admin,
+            'body'  => ['group_name' => $groupName],
+        ]);
+        assertStatus(201, $groupRes, 'Testgruppe konnte nicht angelegt werden');
+        $groupId = (int) $groupRes['body']['id'];
+
+        $typeRes = apiRequest('POST', 'appointment_types', [
+            'token' => $admin,
+            'body'  => ['type_name' => 'XSS-Test-Terminart ' . uniqid(), 'group_ids' => [$groupId]],
+        ]);
+        assertStatus(201, $typeRes, 'Test-Terminart konnte nicht angelegt werden');
+        $typeId = (int) $typeRes['body']['id'];
+
         $res = apiRequest('GET', 'statistics_report', [
             'token' => $admin,
             'query' => ['year' => date('Y'), 'group_id' => $groupId],
@@ -145,13 +149,11 @@ test('statistics_report: Sonderzeichen im Gruppennamen werden maskiert', functio
         assertTrue(strpos($res['raw'], '<b>Test</b>') === false,
                    'rohes <b> darf nicht im Markup stehen');
     } finally {
-        // Aufraeumen -- Terminart vor der Gruppe, wegen appointment_type_groups.
-        assertStatus(200, apiRequest('DELETE', 'appointment_types', [
-            'token' => $admin, 'query' => ['id' => $typeId],
-        ]), 'Test-Terminart konnte nicht geloescht werden');
-        assertStatus(200, apiRequest('DELETE', 'member_groups', [
-            'token' => $admin, 'query' => ['id' => $groupId],
-        ]), 'Testgruppe konnte nicht geloescht werden');
+        // Terminart vor der Gruppe; scheitert die eine, wird die andere trotzdem geloescht.
+        cleanupAll(
+            static fn () => cleanupDelete('appointment_types', $typeId),
+            static fn () => cleanupDelete('member_groups', $groupId),
+        );
     }
 });
 
