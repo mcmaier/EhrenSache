@@ -2925,6 +2925,81 @@ body:has(.modal.active) {
 }
 
 
+/* Offene Abstimmungen (FI-26) oberhalb der Terminliste */
+.polls-section {
+    margin-bottom: 24px;
+}
+
+.poll-card__description,
+.poll-card__until {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: #607d8b;
+}
+
+.poll-card__options {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+/* 44 px Tippflaeche je Vorschlag */
+.poll-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.poll-option input {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.poll-option__count {
+    margin-left: auto;
+    font-size: 12px;
+    color: #607d8b;
+    white-space: nowrap;
+}
+
+.poll-card__confirm {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: #1c6b36;
+}
+
+.poll-card__save {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 8px;
+    background: var(--primary-color);
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.poll-card__save:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.poll-card__save:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+/* display auf dem Abschnitt schlaegt sonst das hidden-Attribut */
+.polls-section[hidden] {
+    display: none;
+}
+
 .responses-list {
     display: flex;
     flex-direction: column;

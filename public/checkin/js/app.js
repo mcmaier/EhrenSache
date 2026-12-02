@@ -1265,6 +1265,8 @@ async function startSession(meData) {
     // sonst stehen. pwaFeatureOn() liest userData.features aus "me" und ist
     // deshalb schon hier gueltig.
     if (!pwaFeatureOn('appointments')) dropSnapshotPart('appointments', meData.member_id);
+    // Ebenso die Abstimmungen (FI-26): loadPolls() ruft ohne Schalter nichts ab.
+    if (!pwaFeatureOn('polls')) dropSnapshotPart('polls', meData.member_id);
 
     // Stufe 2: was die Erfassen-Ansicht braucht. Keiner der Abrufe haengt von
     // einem anderen ab; member_id kommt aus me.
@@ -5171,6 +5173,13 @@ function openItemHtml(item) {
             <span class="open-item-pwa__title">${label} · ${escapeHtml(item.title)} ${openItemsWhen(item.date)}</span>${chip}
         </button>`;
     }
+    if (item.kind === 'poll') {
+        const gruppe = item.group_name ? ` · ${escapeHtml(item.group_name)}` : '';
+        return `<button type="button" class="open-item-pwa" data-kind="poll">
+            <span class="open-item-pwa__title">Abstimmung · ${escapeHtml(item.title)}${gruppe}</span>
+            <span class="open-item-pwa__meta">bis ${escapeHtml(snapshotPollUntil(item.expires_at))}</span>
+        </button>`;
+    }
     const [sDate] = String(item.start_time).split(' ');
     const m = Number(item.duration_minutes) || 0;
     return `<button type="button" class="open-item-pwa" data-kind="work_session">
@@ -5194,6 +5203,11 @@ async function onOpenItemsClick(event) {
         // "response" gibt -- der setzt einen rueckmeldefaehigen Termin voraus,
         // und genau dieser haelt den Tab-Button ungeblendet (loadResponses()).
         await openResponseCard(Number(btn.dataset.appointmentId));
+    } else if (btn.dataset.kind === 'poll') {
+        // Abstimmungen stehen oben im Reiter "Termine" (FI-26).
+        document.querySelector('.tab-button[data-tab="responses"]')?.click();
+        await loadPolls();
+        document.getElementById('pollsSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
         document.querySelector('.tab-button[data-tab="history"]')?.click();
     }
@@ -5387,9 +5401,22 @@ const responsesSaveFailed = new Set();
 // vorigen.
 let responsesGeneration = 0;
 
+// Offene Abstimmungen des angemeldeten Mitglieds (FI-26, my_polls), je Eintrag
+// Abstimmung x Gruppe. Entwuerfe (angekreuzt, noch nicht gespeichert) und
+// Bestaetigungen ueberleben einen Neuaufbau; geleert in resetResponsesTab().
+let openPolls = [];
+const pollsDrafts = new Map();    // pollKey -> { revision, ids: number[] }
+const pollsConfirmed = new Set(); // pollKey, nach erfolgreichem Speichern
+const pollsSaving = new Set();    // pollKey, Speichern laeuft
+
 function resetResponsesTab() {
     responsesGeneration++;
     upcomingResponses = [];
+    openPolls = [];
+    pollsDrafts.clear();
+    pollsConfirmed.clear();
+    pollsSaving.clear();
+    renderPolls();
     responsesInFlight.clear();
     responsesPending.clear();
     responsesOpenComments.clear();
@@ -5412,6 +5439,11 @@ async function initResponsesTab() {
 
     const list = document.getElementById('responsesList');
     if (list) bindOnce(list, 'click', onResponsesClick);
+    const pollsList = document.getElementById('pollsList');
+    if (pollsList) {
+        bindOnce(pollsList, 'click', onPollsClick);
+        bindOnce(pollsList, 'change', onPollsChange);
+    }
 
     if (!responsesNetworkBound) {
         // Kein Neuaufbau der Karten -- nur Knoepfe/Textfelder sperren und den
@@ -5419,6 +5451,8 @@ async function initResponsesTab() {
         // ungespeicherten Text in offenen Bemerkungsfeldern verwerfen.
         window.addEventListener('online', refreshAllResponseCards);
         window.addEventListener('offline', refreshAllResponseCards);
+        window.addEventListener('online', refreshPollCards);
+        window.addEventListener('offline', refreshPollCards);
         responsesNetworkBound = true;
     }
 
@@ -5445,7 +5479,11 @@ async function initResponsesTab() {
 async function loadResponses() {
     const generation = responsesGeneration;
     const previousResponses = upcomingResponses;
-    const result = await apiCall('appointment_responses', 'GET', null, { upcoming: 1, with_info: 1 });
+    // Abstimmungen laden mit den Terminen; loadPolls() wirft nie.
+    const [result] = await Promise.all([
+        apiCall('appointment_responses', 'GET', null, { upcoming: 1, with_info: 1 }),
+        loadPolls()
+    ]);
     if (generation !== responsesGeneration) return false; // Abgemeldet/neu gestartet, waehrend die Antwort unterwegs war.
 
     if (!result.success) {
@@ -5482,7 +5520,7 @@ async function loadResponses() {
         const wasActiveTab = tab.classList.contains('active');
         // Verwalter sehen den Tab auch ohne Termine: Dort sitzt der Knopf zum
         // Anlegen (OI-123), und gerade ohne Termine braucht man ihn.
-        tab.hidden = !hasResponses && !isPwaManager();
+        tab.hidden = !hasResponses && openPolls.length === 0 && !isPwaManager();
         // Der Tab, den man gerade ansieht, verschwindet nicht unter einem weg --
         // ohne Inhalt geht es zurueck zum Erfassen-Tab.
         if (tab.hidden && wasActiveTab) {
@@ -5494,6 +5532,231 @@ async function loadResponses() {
     renderResponses(null, drafts);
     saveAppointmentsSnapshot();
     return true;
+}
+
+// ========================================
+// OFFENE ABSTIMMUNGEN (FI-26)
+// ========================================
+//
+// Abschnitt oben im Reiter "Termine". Das Mitglied kommt aus dem Konto, es
+// gibt keine Namenseingabe und keinen Abstimmungslink. Texte werden per
+// textContent gesetzt, Aktionen laufen ueber Delegation am Container (CSP).
+// Ohne Netz ist der Abschnitt reine Anzeige (OI-43: keine Warteschlange).
+
+/** Schluessel eines Eintrags: Abstimmung x Gruppe (0 = gemeinsame Abstimmung). */
+function pollKey(entry) {
+    return `${Number(entry.poll_id)}:${Number(entry.group_id) || 0}`;
+}
+
+function pollEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+}
+
+function pollCountText(n) {
+    return n === 1 ? '1 Stimme' : `${n} Stimmen`;
+}
+
+/**
+ * Laedt die offenen Abstimmungen und zeichnet den Abschnitt neu. Ohne
+ * eingeschaltete Funktion oder ohne Mitglied wird nichts abgerufen. Gibt
+ * zurueck, ob der Stand frisch vom Server kam.
+ */
+async function loadPolls() {
+    const generation = responsesGeneration;
+    if (!pwaFeatureOn('polls') || !userData || !userData.member_id) {
+        if (openPolls.length > 0) {
+            openPolls = [];
+            renderPolls();
+            updateResponsesBadge();
+        }
+        return false;
+    }
+
+    try {
+        const result = await apiCall('my_polls', 'GET');
+        if (generation !== responsesGeneration) return false; // Abgemeldet, waehrend die Antwort unterwegs war.
+        if (!result.success || !Array.isArray(result.data?.data)) {
+            debug.log('Abstimmungen nicht geladen:', result.error);
+            return false;
+        }
+
+        openPolls = result.data.data;
+        // Nur Entwuerfe und Bestaetigungen zu noch bestehenden Eintraegen behalten;
+        // ein Entwurf gilt nur fuer dieselbe Revision.
+        for (const [key, draft] of [...pollsDrafts]) {
+            const entry = openPolls.find(p => pollKey(p) === key);
+            if (!entry || entry.revision !== draft.revision) pollsDrafts.delete(key);
+        }
+        for (const key of [...pollsConfirmed]) {
+            if (!openPolls.some(p => pollKey(p) === key)) pollsConfirmed.delete(key);
+        }
+
+        // Der Reiter bleibt sichtbar, solange es etwas abzustimmen gibt.
+        if (openPolls.length > 0) {
+            const tab = document.querySelector('.tab-button[data-tab="responses"]');
+            if (tab) tab.hidden = false;
+        }
+        renderPolls();
+        updateResponsesBadge();
+        savePollsSnapshot();
+        return true;
+    } catch (error) {
+        debug.error('Abstimmungen nicht geladen:', error);
+        return false;
+    }
+}
+
+/** Abstimmungs-Teil des letzten Stands (OI-43); nur Anzeige, ohne Zahlen. */
+function savePollsSnapshot() {
+    saveSnapshotPart('polls', openPolls.map(snapshotPoll), userData?.member_id, snapshotHeader());
+}
+
+function renderPolls() {
+    const section = document.getElementById('pollsSection');
+    const list = document.getElementById('pollsList');
+    if (!section || !list) return;
+
+    list.replaceChildren(...openPolls.map(pollCardEl));
+    section.hidden = openPolls.length === 0;
+}
+
+/** Karte einer Abstimmung: Titel, Beschreibung, Vorschlaege als Ankreuzfelder, Knopf. */
+function pollCardEl(entry) {
+    const key = pollKey(entry);
+    const voted = entry.my_choices !== null && entry.my_choices !== undefined;
+    const draft = pollsDrafts.get(key);
+    const checked = new Set((draft ? draft.ids : (entry.my_choices || [])).map(Number));
+
+    const card = pollEl('div', 'response-card poll-card' + (voted ? '' : ' is-open'));
+    card.dataset.pollKey = key;
+
+    const head = pollEl('div', 'response-card__head');
+    head.appendChild(pollEl('strong', '', entry.title));
+    if (entry.group_name) head.appendChild(pollEl('span', 'response-chip response-chip--muted', entry.group_name));
+    card.appendChild(head);
+
+    if (entry.description) card.appendChild(pollEl('p', 'poll-card__description', entry.description));
+    card.appendChild(pollEl('p', 'poll-card__until', `Abstimmen bis ${snapshotPollUntil(entry.expires_at)}`));
+
+    const options = pollEl('div', 'poll-card__options');
+    for (const o of entry.options || []) {
+        const label = pollEl('label', 'poll-option');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = String(o.option_id);
+        box.checked = checked.has(Number(o.option_id));
+        label.appendChild(box);
+        label.appendChild(pollEl('span', 'poll-option__label', snapshotWhen(String(o.date).slice(0, 10), o.start_time, o.end_time)));
+        if (entry.counts && entry.counts[o.option_id] !== undefined) {
+            label.appendChild(pollEl('span', 'poll-option__count', pollCountText(Number(entry.counts[o.option_id]))));
+        }
+        options.appendChild(label);
+    }
+    card.appendChild(options);
+
+    if (pollsConfirmed.has(key)) {
+        const ok = pollEl('p', 'poll-card__confirm', '✓ Deine Stimme ist gespeichert.');
+        ok.setAttribute('role', 'status');
+        card.appendChild(ok);
+    }
+
+    const button = pollEl('button', 'poll-card__save', voted ? 'Stimme ändern' : 'Stimme speichern');
+    button.type = 'button';
+    button.dataset.pollKey = key;
+    button.disabled = !navigator.onLine || pollsSaving.has(key);
+    card.appendChild(button);
+
+    if (!navigator.onLine) card.appendChild(pollEl('p', 'response-card__offline', 'Ohne Netz ist keine Abstimmung möglich.'));
+    return card;
+}
+
+/** Wird bei online/offline aufgerufen: nur Knoepfe und Hinweise, kein Neuaufbau (Haken bleiben). */
+function refreshPollCards() {
+    document.querySelectorAll('#pollsList .poll-card').forEach(card => {
+        const button = card.querySelector('.poll-card__save');
+        if (button) button.disabled = !navigator.onLine || pollsSaving.has(card.dataset.pollKey);
+        const notice = card.querySelector('.response-card__offline');
+        if (!navigator.onLine && !notice) {
+            card.appendChild(pollEl('p', 'response-card__offline', 'Ohne Netz ist keine Abstimmung möglich.'));
+        } else if (navigator.onLine && notice) {
+            notice.remove();
+        }
+    });
+}
+
+function pollCheckedIds(card) {
+    return Array.from(card.querySelectorAll('input[type="checkbox"]:checked')).map(b => Number(b.value));
+}
+
+/** Haken merken, damit ein Neuaufbau durch loadResponses() sie nicht verwirft. */
+function onPollsChange(event) {
+    const card = event.target.closest('.poll-card');
+    if (!card) return;
+    const entry = openPolls.find(p => pollKey(p) === card.dataset.pollKey);
+    if (!entry) return;
+    pollsDrafts.set(card.dataset.pollKey, { revision: entry.revision, ids: pollCheckedIds(card) });
+    pollsConfirmed.delete(card.dataset.pollKey);
+    card.querySelector('.poll-card__confirm')?.remove();
+}
+
+function onPollsClick(event) {
+    const btn = event.target.closest('.poll-card__save');
+    if (!btn || btn.disabled) return;
+    savePoll(btn.dataset.pollKey);
+}
+
+/** Speichert die Stimme; bei 409 (geaendert) und 410 (beendet) wird neu geladen. */
+async function savePoll(key) {
+    const entry = openPolls.find(p => pollKey(p) === key);
+    const card = document.querySelector(`#pollsList .poll-card[data-poll-key="${CSS.escape(key)}"]`);
+    if (!entry || !card || pollsSaving.has(key)) return;
+    if (!navigator.onLine) {
+        showMessage('Ohne Netz ist keine Abstimmung möglich.', 'error');
+        return;
+    }
+
+    const generation = responsesGeneration;
+    const choices = pollCheckedIds(card);
+    pollsSaving.add(key);
+    refreshPollCards();
+
+    try {
+        const result = await apiCall('my_polls', 'POST', {
+            poll_id: Number(entry.poll_id),
+            group_id: entry.group_id === null || entry.group_id === undefined ? null : Number(entry.group_id),
+            revision: entry.revision,
+            choices
+        });
+        if (generation !== responsesGeneration) return;
+
+        if (result.success) {
+            entry.my_choices = choices;
+            if (result.data && result.data.counts) entry.counts = result.data.counts;
+            pollsDrafts.delete(key);
+            pollsConfirmed.add(key);
+            showMessage('Deine Stimme ist gespeichert.', 'success');
+        } else if (result.status === 409) {
+            pollsDrafts.delete(key);
+            showMessage('Die Abstimmung wurde zwischenzeitlich geändert. Bitte prüfe deine Auswahl und speichere erneut.', 'info');
+        } else if (result.status === 410 || result.status === 404) {
+            showMessage('Diese Abstimmung ist beendet.', 'info');
+        } else {
+            showMessage(result.error || 'Die Stimme konnte nicht gespeichert werden.', 'error');
+        }
+    } finally {
+        pollsSaving.delete(key);
+    }
+
+    // Erst aus dem eigenen Stand zeichnen, dann mit dem Server abgleichen: Nach
+    // 409/410 ist der Stand veraltet, nach Erfolg kommen so auch die Zahlen und
+    // der Abzeichenstand frisch an.
+    renderPolls();
+    updateResponsesBadge();
+    await loadPolls();
+    loadOpenItems();
 }
 
 // Wie weit ein Termin in die Zukunft reichen darf, damit seine Rueckmeldung
@@ -5529,8 +5792,11 @@ function updateResponsesBadge() {
         && String(item.appointment.date).slice(0, 10) <= horizont
         && !(item.settings?.deadline
              && new Date(String(item.settings.deadline).replace(' ', 'T')) < jetzt)).length;
-    badge.textContent = String(open);
-    badge.hidden = open === 0;
+    // Offene Abstimmungen ohne eigene Stimme zaehlen je Eintrag mit (FI-26).
+    const pollsOpen = openPolls.filter(p => p.my_choices === null).length;
+    const total = open + pollsOpen;
+    badge.textContent = String(total);
+    badge.hidden = total === 0;
 }
 
 // Kurzform ohne Jahr und ohne "Uhr" -- die Karte ist jetzt kompakt, ein

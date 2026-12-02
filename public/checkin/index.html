@@ -354,6 +354,13 @@
 
             <!-- TAB: TERMINE (Rückmeldungen, FI-1) -->
             <div class="tab-content" data-tab="responses">
+                <!-- Offene Abstimmungen (FI-26): von loadPolls() gefuellt, ohne Eintraege verborgen -->
+                <div id="pollsSection" class="responses-section polls-section" hidden>
+                    <div class="responses-header">
+                        <h3>🗳️ Offene Abstimmungen</h3>
+                    </div>
+                    <div id="pollsList" class="responses-list"></div>
+                </div>
                 <div class="responses-section">
                     <!-- Plus-Knopf nur fuer Admin/Manager, eingeblendet von
                          initResponsesTab() (OI-123) -->
