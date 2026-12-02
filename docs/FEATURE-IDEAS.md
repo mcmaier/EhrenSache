@@ -63,7 +63,7 @@ durchschlägt.
 | [FI-23](#fi-23--ort-und-ende-am-termin) | Ort und Ende am Termin (rein informativ) — **umgesetzt in 1.10.0** | mittel | M | — |
 | [FI-24](#fi-24--freigaben-in-der-check-in-app) | Freigaben in der Check-in-App (Anträge außerhalb des Zeitfensters) — **umgesetzt in 1.23.0** | mittel | M | — |
 | [FI-25](#fi-25--docker-als-zweiter-auslieferungsweg) | Docker als zweiter Auslieferungsweg | niedrig² | S/M | — |
-| [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin — **ohne Konto umgesetzt in 1.24.0**, Check-in-App offen | mittel | M | FI-1, FI-6 für die Wirkung |
+| [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin — **ohne Konto umgesetzt in 1.24.0**, Check-in-App umgesetzt (unveröffentlicht) | mittel | M | FI-1, FI-6 für die Wirkung |
 | [FI-27](#fi-27--begleit-plugin-für-wordpress) | Begleit-Plugin für WordPress (Termine auf der Vereinsseite) | mittel | S/M | — |
 
 ¹ hoch in Kombination mit [FI-1](#fi-1--terminzusage-im-vorfeld), für sich allein mittel.
@@ -271,8 +271,9 @@ oben; der dritte bleibt offen, falls Variante C je verfolgt wird):
 ### FI-26 · Terminabstimmung mit Übernahme in den Termin
 **Stand 2026-12-01: umgesetzt ohne Konto, veröffentlicht mit 1.24.0** (Spec
 `docs/superpowers/specs/2026-12-01-terminabstimmung-design.md`, Zweig `feat/terminabstimmung`,
-Grundlage PR 13): Link mit Namenseingabe, Abschluss erzeugt Termine samt Zusagen. **Offen bleibt**
-das Abstimmen in der Check-in-App (angemeldet, ohne Namenseingabe) und die Benachrichtigung
+Grundlage PR 13): Link mit Namenseingabe, Abschluss erzeugt Termine samt Zusagen. Das Abstimmen
+in der Check-in-App (angemeldet, ohne Namenseingabe; Spec `2026-12-02-terminabstimmung-pwa-design.md`)
+ist umgesetzt, noch nicht veröffentlicht. **Offen bleibt** die Benachrichtigung
 ([FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push)). Der folgende Text ist die ursprüngliche
 Idee.
 

@@ -272,7 +272,7 @@ test('PWA OI-123: Plus-Knopf nur fuer Verwalter, bei der Abmeldung wieder verbor
 
 test('PWA OI-123: Termine-Tab bleibt fuer Verwalter auch ohne Termine sichtbar', function () use ($rspRoot) {
     $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'loadResponses');
-    assertTrue((bool) preg_match('/tab\.hidden\s*=\s*!hasResponses\s*&&\s*!isPwaManager\(\)/', $rumpf),
+    assertTrue((bool) preg_match('/tab\.hidden\s*=\s*!hasResponses\s*&&\s*openPolls\.length\s*===\s*0\s*&&\s*!isPwaManager\(\)/', $rumpf),
         'Ohne kommende Termine verschwaende der Tab samt Plus-Knopf');
     assertTrue(str_contains($rumpf, 'tab.hidden && wasActiveTab'),
         'Rueckfall auf den Erfassen-Tab muss an der tatsaechlichen Sichtbarkeit haengen');

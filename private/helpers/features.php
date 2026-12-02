@@ -52,7 +52,7 @@ const FEATURES = [
     // in resources: api.php antwortete sonst mit dem JSON FEATURE_DISABLED. Sie prueft den
     // Schalter selbst und antwortet 404. `polls` (Verwaltung) steht in resources.
     'polls' => ['setting' => 'polls_enabled', 'default' => '0', 'requires' => ['appointments'],
-                'resources' => ['polls']],
+                'resources' => ['polls', 'my_polls']],
 ];
 
 /** Der Schlüssel und alle seine Voraussetzungen, rekursiv, ohne Doppelte. */

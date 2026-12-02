@@ -16,6 +16,8 @@
     --text-light: #6B7280;
 
     --success: #27ae60;
+    /* Erfolgsfarbe für Text auf hellem Grund (>= 4,5:1 auf #f8f9fa); --success reicht dafür nicht. */
+    --success-text: #1e7e34;
     --error: #e74c3c;
     --warning: #f39c12;
     --info: #3498db;
@@ -2925,6 +2927,74 @@ body:has(.modal.active) {
 }
 
 
+/* Offene Abstimmungen (FI-26) oberhalb der Terminliste */
+.polls-section {
+    margin-bottom: 24px;
+}
+
+.poll-card__options {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+/* 44 px Tippflaeche je Vorschlag */
+.poll-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.poll-option input {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.poll-option__count {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-light);
+    white-space: nowrap;
+}
+
+.poll-card__confirm {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--success-text);
+}
+
+.poll-card__save {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 8px;
+    background: var(--primary-color);
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.poll-card__save:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.poll-card__save:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+/* display auf dem Abschnitt schlaegt sonst das hidden-Attribut */
+.polls-section[hidden] {
+    display: none;
+}
+
 .responses-list {
     display: flex;
     flex-direction: column;
@@ -2945,6 +3015,12 @@ body:has(.modal.active) {
    grauem Grund flach, sobald sie unbeantwortet ist. */
 .response-card.is-open {
     box-shadow: 0 2px 8px rgba(0,0,0,0.1), 0 0 0 2px var(--warning);
+}
+
+/* Abstimmungen haben noch keine Terminart -- neutraler Rand statt Primaerfarbe,
+   damit sie nicht wie ein fester Termin einer bestimmten Art wirken. */
+.response-card.poll-card {
+    border-left-color: var(--text-light);
 }
 
 .response-card__head {

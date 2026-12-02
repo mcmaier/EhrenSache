@@ -135,6 +135,33 @@ function snapshotAppointment(item) {
     };
 }
 
+/** Ablauf einer Abstimmung (UTC 'Y-m-d H:i:s') als Date; Invalid Date bei unlesbarem Wert. */
+function snapshotPollExpiry(utc) {
+    return new Date(String(utc).replace(' ', 'T') + 'Z');
+}
+
+/** Ablauf in Ortszeit, "Mi 02.12., 18:00"; '' bei einem unlesbaren Wert. */
+function snapshotPollUntil(utc) {
+    const d = snapshotPollExpiry(utc);
+    return Number.isNaN(d.getTime()) ? '' : snapshotStamp(d.toISOString());
+}
+
+/** Ein Eintrag aus my_polls, auf das Noetige verkleinert (nie Token, nie Zahlen). */
+function snapshotPoll(entry) {
+    return {
+        title: entry.title || '',
+        description: entry.description || '',
+        group_name: entry.group_name || null,
+        expires_at: entry.expires_at || '',
+        voted: entry.my_choices !== null && entry.my_choices !== undefined,
+        options: (entry.options || []).map(o => ({
+            date: String(o.date || '').slice(0, 10),
+            start_time: o.start_time || '',
+            end_time: o.end_time || null
+        }))
+    };
+}
+
 /** Termine ab heute; vergangene fallen bei der Anzeige weg, nicht beim Speichern. */
 function upcomingSnapshotAppointments(items, todayIso) {
     return items.filter(item => item.date >= todayIso);
@@ -235,6 +262,21 @@ function renderSnapshotView(root, stampEl, snap, now = new Date()) {
     const hist = snap.history && snap.history.off ? undefined : snap.history;
     const showStamps = !!(apts && hist)
         && Math.abs(new Date(apts.saved_at) - new Date(hist.saved_at)) > SNAPSHOT_PART_GAP_MS;
+
+    // Offene Abstimmungen (FI-26): optionaler Teil, nur zum Lesen. Abgelaufene
+    // fallen bei der Anzeige weg; ohne Eintraege entsteht kein Abschnitt.
+    const polls = snap.polls && snap.polls.off ? undefined : snap.polls;
+    const pollRows = polls
+        ? snapshotItems(polls).filter(p => snapshotPollExpiry(p.expires_at) > now).map(p => snapshotEntry(p.title, [
+            p.group_name ? `Gruppe ${p.group_name}` : '',
+            `bis ${snapshotPollUntil(p.expires_at)}`,
+            p.voted ? 'Du hast abgestimmt' : 'Noch nicht abgestimmt',
+            ...(p.options || []).map(o => snapshotWhen(o.date, o.start_time, o.end_time))
+        ]))
+        : [];
+    if (pollRows.length > 0) {
+        root.appendChild(snapshotSection('Offene Abstimmungen', polls, false, '', pollRows));
+    }
 
     const aptRows = apts
         ? upcomingSnapshotAppointments(snapshotItems(apts), localIsoDate(now)).map(a => snapshotEntry(a.title, [
