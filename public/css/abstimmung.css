@@ -99,11 +99,6 @@ button {
     cursor: pointer;
 }
 
-button.secondary {
-    color: #205a88;
-    background: #fff;
-}
-
 button:disabled {
     cursor: wait;
     opacity: .7;

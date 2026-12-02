@@ -80,8 +80,25 @@ function pollPublicCounts(PDO $db, string $prefix, int $pollId, int $scope, arra
     return $counts;
 }
 
+/** is_subgroup je Gruppe der Abstimmung; eine inzwischen gelöschte Gruppe zählt als gewöhnliche. */
+function pollPublicSubgroupFlags(PDO $db, $database, array $groups): array
+{
+    if ($groups === []) {
+        return [];
+    }
+    $ids  = array_column($groups, 'id');
+    $stmt = $db->prepare('SELECT group_id FROM ' . $database->table('member_groups')
+        . ' WHERE is_subgroup = 1 AND group_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+    $stmt->execute($ids);
+    $subgroups = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+    return array_map(static fn(int $id): bool => in_array($id, $subgroups, true), $ids);
+}
+
 function pollPublicRead(PDO $db, $database, array $poll, array $options, array $groups, string $revision): void
 {
+    $label = pollGroupLabel(pollPublicSubgroupFlags($db, $database, $groups),
+        groupSubgroupLabel(systemSetting($db, $database, 'subgroup_label', '')));
     pollPublicRespond(200, ['success' => true, 'data' => [
         'title'       => $poll['title'],
         'description' => $poll['description'],
@@ -94,7 +111,7 @@ function pollPublicRead(PDO $db, $database, array $poll, array $options, array $
             'end_time'   => $o['end_time'],
         ], $options),
         'groups'      => $groups,
-        'group_label' => groupSubgroupLabel(systemSetting($db, $database, 'subgroup_label', '')),
+        'group_label' => $label,
     ]]);
 }
 
@@ -180,7 +197,7 @@ function handlePublicPoll(PDO $db, $database, string $method): void
     }
     $token  = $data['token'] ?? null;
     $action = $data['action'] ?? null;
-    if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/D', $token)) {
+    if (!is_string($token) || !preg_match('/^[0-9a-f]{32}$/D', $token)) {
         pollPublicError(404, $notFound);
         return;
     }

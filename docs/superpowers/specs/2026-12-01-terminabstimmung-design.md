@@ -89,9 +89,10 @@ Termine.
 
 - Seite zeigt Titel, Beschreibung, Vorschläge als Ankreuzfelder (angekreuzt = „kann“), Felder
   Vorname, Nachname und Auswahl der Gruppe (Bezeichnung „Gruppe“ bzw. die Untergruppen-Bezeichnung
-  aus den Einstellungen, `subgroup_label`).
+  aus den Einstellungen, `subgroup_label`, nur wenn alle Gruppen der Abstimmung Untergruppen sind).
 - Bei *gemeinsam* stehen in der Auswahl die Gruppen der Terminart, bei *je Gruppe* die gewählten.
-- Nach dem Absenden: Bestätigung. Bei *nur Zahlen* darunter je Vorschlag die Anzahl der Kreuze —
+- Nach dem Absenden: Bestätigung, kein Knopf für eine weitere Stimme (eine erneute Stimme
+  ersetzt serverseitig die alte, wird aber nicht beworben). Bei *nur Zahlen* darunter je Vorschlag die Anzahl der Kreuze —
   bei *je Gruppe* die Zahlen **der eigenen Gruppe**.
 - Abgelaufene oder abgeschlossene Abstimmung: Hinweis, kein Formular.
 - Wurde die Abstimmung zwischen Laden und Absenden geändert: Hinweis „bitte neu laden“ (Revision
@@ -171,7 +172,7 @@ gleichzeitiges Bearbeiten, Grenze für Stimmabgaben, Teile des Dashboard-Moduls 
   spätere Änderung der Terminart die laufende Abstimmung nicht verschiebt) · Stimmen (Mitglied,
   Gruppe, Zeitpunkt) mit Kreuzen je Vorschlag · Verknüpfung Abschluss → entstandene Termine.
   Fremdschlüssel mit `ON DELETE CASCADE` an Abstimmung und Mitglied.
-- **Token:** 64 Hex-Zeichen aus `random_bytes(32)`, **im Klartext** gespeichert (wie im PR), weil
+- **Token:** 32 Hex-Zeichen aus `random_bytes(16)` (kürzerer Link, Handprüfung 2026-12-01), **im Klartext** gespeichert (wie im PR), weil
   das Dashboard den Link jederzeit wieder zum Kopieren anzeigen muss. Lesbar nur für Admin und
   Manager; der Link erlaubt ohnehin nur das Abstimmen (meine Festlegung).
 - **API:** eine Ressource für die Verwaltung (`requireAdminOrManager()`, Session und

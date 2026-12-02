@@ -4200,7 +4200,7 @@ Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
         "votes": 12
       }
     ],
-    "groups": [{ "id": 3, "name": "Klarinetten" }],
+    "groups": [{ "id": 3, "name": "Klarinetten", "is_subgroup": true }],
     "types": [{ "id": 2, "name": "Probe", "group_ids": [3, 4] }]
   }
 }
@@ -4209,7 +4209,8 @@ Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
 `status` ist der gespeicherte Zustand (`open`, `closed`), `state` der abgeleitete (`open`,
 `ended` = Ablauf überschritten und noch nicht abgeschlossen, `closed`). `expires_at` und
 `created_at` sind UTC. `votes` zählt Stimmen (bei `per_group` eine je Mitglied und Gruppe).
-`groups` und `types` füllen die Auswahl beim Anlegen.
+`groups` und `types` füllen die Auswahl beim Anlegen; `groups` ist nach `sort_order` und Name
+sortiert, `is_subgroup` markiert Untergruppen (z. B. Register) für die getrennte Auswahl.
 
 ### Abstimmung abrufen
 
@@ -4244,16 +4245,25 @@ Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
         ]
       }
     ],
+    "members": [
+      {
+        "member_id": 41, "name": "Erika", "surname": "Muster", "choices": [21],
+        "groups": [{ "group_id": 3, "group_name": "Klarinetten", "sort_order": 0 }],
+        "subgroups": []
+      }
+    ],
     "appointments": [{ "appointment_id": 310, "group_id": null, "option_id": 22 }]
   }
 }
 ```
 
-`token` ist der Zugang der öffentlichen Seite (64 Hex-Zeichen). `groups[].members` sind die heute
+`token` ist der Zugang der öffentlichen Seite (32 Hex-Zeichen). `groups[].members` sind die heute
 zugeordneten, aktiven Mitglieder der Gruppe; `choices` ist die Liste der angekreuzten
 `option_id`, `null` heißt: keine Stimme (`[]` = abgestimmt, aber nichts angekreuzt). Die
 Gruppenbezeichnung ist die beim Anlegen eingefrorene. `appointments` nennt die beim Abschluss
-entstandenen Termine. `revision` ändert sich mit Titel, Beschreibung, Zwischenständen,
+entstandenen Termine. Nur bei `joint` kommt `members` hinzu: alle Teilnahmeberechtigten, jedes
+Mitglied einmal, mit `groups` und `subgroups` in der Form der Anwesenheitsliste (Gliederung nach
+Gruppe bzw. Untergruppe); bei `per_group` fehlt der Schlüssel. `revision` ändert sich mit Titel, Beschreibung, Zwischenständen,
 Vorschlägen und Gruppen.
 
 ### Abstimmung anlegen
@@ -4383,7 +4393,7 @@ Terminart:
 ## Terminabstimmung öffentlich (poll_public)
 
 Seit FI-26. Die Seite, die Mitglieder über den Abstimmungslink öffnen — **ohne Anmeldung**, das
-64-stellige Token der Abstimmung ist der Zugang. Nur `POST` mit `Content-Type: application/json`,
+32-stellige Token (Hex) der Abstimmung ist der Zugang. Nur `POST` mit `Content-Type: application/json`,
 Rumpf höchstens 16 KiB, Antworten mit `Cache-Control: no-store`. Ist `polls_enabled` aus, ein Token
 unbekannt oder ungültig, antwortet jeder Aufruf `404` (nicht `FEATURE_DISABLED`). Die Antworten
 enthalten nie Namen von Mitgliedern. **Demo-Betrieb:** komplett gesperrt (`403`, `"demo": true`).
@@ -4411,6 +4421,10 @@ Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
   }
 }
 ```
+
+`group_label` beschriftet die Gruppenauswahl: die Bezeichnung der Untergruppen (Einstellung
+`subgroup_label`, z. B. „Register“), wenn alle Gruppen der Abstimmung Untergruppen sind, sonst
+„Gruppe“.
 
 `410`, wenn die Abstimmung abgelaufen oder abgeschlossen ist.
 

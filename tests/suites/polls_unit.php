@@ -317,3 +317,26 @@ test('pollFindMember trifft genau ein aktives Mitglied der Gruppe', function () 
         pollsUDropWorld($world);
     }
 });
+
+// ---- Korrekturen aus der Handprüfung (Task 10) -------------------------------
+
+test('pollNewToken: 32 Hex-Zeichen, jedes Mal ein anderes', function () {
+    $a = pollNewToken();
+    $b = pollNewToken();
+    assertTrue((bool) preg_match('/^[0-9a-f]{32}$/D', $a), "Token: {$a}");
+    assertTrue($a !== $b, 'zwei gleiche Token');
+});
+
+test('Schema: Token-Spalte CHAR(32) in Migration und Schema-Datei', function () {
+    foreach (['/../../private/helpers/poll_schema.php', '/../../private/setup/ehrensache_db.sql'] as $rel) {
+        $src = sourceCode(__DIR__ . $rel);
+        assertTrue(str_contains($src, '`token` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL'), "{$rel}: token nicht char(32)");
+    }
+});
+
+test('pollGroupLabel: Untergruppen-Bezeichnung nur, wenn alle Gruppen Untergruppen sind', function () {
+    assertSame('Register', pollGroupLabel([true, true], 'Register'));
+    assertSame('Gruppe', pollGroupLabel([true, false], 'Register'));
+    assertSame('Gruppe', pollGroupLabel([false], 'Register'));
+    assertSame('Gruppe', pollGroupLabel([], 'Register'));
+});

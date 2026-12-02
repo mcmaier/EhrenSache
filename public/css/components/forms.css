@@ -53,16 +53,18 @@
     font-weight: 500;
 }
 
-/* Spezielle Regel für Labels MIT Checkbox */
-.form-group label:has(input[type="checkbox"]) {
+/* Spezielle Regel für Labels MIT Checkbox oder Radio: Knopf links, Text daneben */
+.form-group label:has(input[type="checkbox"]),
+.form-group label:has(input[type="radio"]) {
     display: flex;
     align-items: center;
     gap: 8px;
     cursor: pointer;
 }
 
-/* Checkbox selbst */
-.form-group input[type="checkbox"] {
+/* Checkbox bzw. Radio selbst */
+.form-group input[type="checkbox"],
+.form-group input[type="radio"] {
     width: auto;  /* ← Überschreibt die 100% von input */
     margin: 0;
     cursor: pointer;

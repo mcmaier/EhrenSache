@@ -231,13 +231,13 @@ test('polls: Rolle user -> 403 (GET und POST)', function () {
     });
 });
 
-test('polls: gemeinsam anlegen -> 201, Gruppen der Terminart eingefroren, Token 64 Hex', function () {
+test('polls: gemeinsam anlegen -> 201, Gruppen der Terminart eingefroren, Token 32 Hex', function () {
     $world = plWorld();
     try {
         plWithFeature(function () use (&$world) {
             $res = plCreate($world);
             assertStatus(201, $res);
-            assertTrue((bool) preg_match('/^[0-9a-f]{64}$/', (string) $res['body']['token']), 'Token: ' . $res['raw']);
+            assertTrue((bool) preg_match('/^[0-9a-f]{32}$/', (string) $res['body']['token']), 'Token: ' . $res['raw']);
 
             $detail = plApi('admin', 'GET', ['id' => $res['body']['id']]);
             assertStatus(200, $detail);
@@ -389,6 +389,96 @@ test('polls: je Gruppe -> Stimme zählt nur im eigenen Geltungsbereich', functio
             assertSame([$optionId], $a['choices']);
             $b = array_column($d['groups'][1]['members'], null, 'member_id')[$world['b']];
             assertSame(null, $b['choices']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+/** Markiert Gruppen direkt in der Datenbank als Untergruppe (1) oder Gruppe (0). */
+function plSetSubgroup(array $groupIds, int $flag): void
+{
+    $stmt = plPdo()->prepare('UPDATE ' . plPrefix() . 'member_groups SET is_subgroup = ? WHERE group_id = ?');
+    foreach ($groupIds as $id) {
+        $stmt->execute([$flag, $id]);
+    }
+}
+
+/** Bezeichnung der Untergruppen, wie sie die Einstellung subgroup_label ergibt. */
+function plSubgroupLabel(): string
+{
+    require_once __DIR__ . '/../../private/helpers/groups.php';
+    $stmt = plPdo()->prepare('SELECT setting_value FROM ' . plPrefix() . "system_settings WHERE setting_key = 'subgroup_label'");
+    $stmt->execute();
+    $value = $stmt->fetchColumn();
+
+    return groupSubgroupLabel($value === false ? null : (string) $value);
+}
+
+test('polls: Liste liefert is_subgroup je Gruppe', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plSetSubgroup([$world['g1']], 1);
+            $list = plApi('admin', 'GET');
+            assertStatus(200, $list);
+            $groups = array_column($list['body']['data']['groups'], null, 'id');
+            assertSame(true, $groups[$world['g1']]['is_subgroup'] ?? null, 'g1 ist Untergruppe');
+            assertSame(false, $groups[$world['g2']]['is_subgroup'] ?? null, 'g2 ist Gruppe');
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls: gemeinsam -> members je Mitglied einmal, mit groups und subgroups; je Gruppe ohne members', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plSetMemberGroups($world['a'], [$world['g1'], $world['g2']]);
+            plSetSubgroup([$world['g2']], 1);
+            $res = plCreate($world);
+            assertStatus(201, $res);
+            $pollId = (int) $res['body']['id'];
+            $d = plApi('admin', 'GET', ['id' => $pollId])['body']['data'];
+            plInsertVote($pollId, $world['a'], $world['g1'], 0, [$d['options'][1]['id']]);
+            $d = plApi('admin', 'GET', ['id' => $pollId])['body']['data'];
+
+            assertTrue(isset($d['members']) && is_array($d['members']), 'members fehlt');
+            $ids = array_column($d['members'], 'member_id');
+            assertSame(1, count(array_keys($ids, $world['a'], true)), 'A steht nicht genau einmal in members');
+            assertTrue(in_array($world['b'], $ids, true), 'B fehlt');
+            $a = array_column($d['members'], null, 'member_id')[$world['a']];
+            assertSame([$d['options'][1]['id']], $a['choices']);
+            assertSame([$world['g1']], array_column($a['groups'], 'group_id'), 'groups ohne Untergruppe');
+            assertSame([$world['g2']], array_column($a['subgroups'], 'group_id'), 'subgroups');
+            assertTrue(isset($a['groups'][0]['group_name'], $a['groups'][0]['sort_order']), 'Form wie grouping.js');
+            $b = array_column($d['members'], null, 'member_id')[$world['b']];
+            assertSame(null, $b['choices']);
+
+            $per = plCreate($world, ['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['g1']]]);
+            $p = plApi('admin', 'GET', ['id' => (int) $per['body']['id']])['body']['data'];
+            assertTrue(!array_key_exists('members', $p), 'je Gruppe liefert members');
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('poll_public: group_label = Untergruppen-Bezeichnung nur, wenn alle Gruppen Untergruppen sind', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            plSetSubgroup([$world['g1']], 1);
+            $r = plPublic(['action' => 'read', 'token' => $d['token']]);
+            assertStatus(200, $r);
+            assertSame('Gruppe', $r['body']['data']['group_label'], 'gemischt');
+
+            plSetSubgroup([$world['g2']], 1);
+            $r = plPublic(['action' => 'read', 'token' => $d['token']]);
+            assertSame(plSubgroupLabel(), $r['body']['data']['group_label'], 'nur Untergruppen');
         });
     } finally {
         plDropWorld($world);
@@ -625,7 +715,8 @@ test('poll_public: read -> 200, ohne Namen, Revision wie im Detail', function ()
             assertTrue(stripos($res['raw'], $name['first']) === false, 'Vorname im Body');
 
             assertStatus(405, plPublic([], 'GET'));
-            assertStatus(404, plPublic(['action' => 'read', 'token' => str_repeat('a', 64)]));
+            assertStatus(404, plPublic(['action' => 'read', 'token' => str_repeat('a', 32)]));
+            assertStatus(404, plPublic(['action' => 'read', 'token' => $d['token'] . $d['token']]), '64 Zeichen gelten nicht mehr');
             assertStatus(404, plPublic(['action' => 'read', 'token' => 'kurz']));
             assertStatus(400, plPublic(['action' => 'löschen', 'token' => $d['token']]));
         });
@@ -835,12 +926,14 @@ test('poll_public: Schalter aus -> 404 (lesen und abstimmen), Stimmen bleiben', 
             $d = plOpenPoll($world);
             assertStatus(201, plPublic(plVoteBody($d, $world['a'], $world['g1'], [$d['options'][0]['id']])));
         });
-        // Der Schalter ist wieder im Ausgangszustand (aus).
-        $res = plPublic(['action' => 'read', 'token' => $d['token']]);
-        assertStatus(404, $res);
-        assertTrue(($res['body']['code'] ?? null) !== 'FEATURE_DISABLED', 'darf nicht FEATURE_DISABLED sein');
-        assertStatus(404, plPublic(plVoteBody($d, $world['b'], $world['g2'], [$d['options'][0]['id']])));
-        assertSame(1, plVoteCount($d['id']), 'Stimmen unverändert');
+        // Ausdrücklich aus -- der Ausgangszustand kann auch „an“ sein (Handprüfung).
+        plWithFeature(function () use (&$world, &$d) {
+            $res = plPublic(['action' => 'read', 'token' => $d['token']]);
+            assertStatus(404, $res);
+            assertTrue(($res['body']['code'] ?? null) !== 'FEATURE_DISABLED', 'darf nicht FEATURE_DISABLED sein');
+            assertStatus(404, plPublic(plVoteBody($d, $world['b'], $world['g2'], [$d['options'][0]['id']])));
+            assertSame(1, plVoteCount($d['id']), 'Stimmen unverändert');
+        }, '0');
     } finally {
         plDropWorld($world);
     }

@@ -21,10 +21,11 @@
 // POST appointment_types); Managern zeigt der Dialog stattdessen einen Hinweis.
 
 import { apiCall, isAdmin } from './api.js';
-import { showToast, showConfirm, invalidateCache, refreshYearFilters } from './ui.js';
+import { showToast, showConfirm, invalidateCache, refreshYearFilters, subgroupLabel } from './ui.js';
 import { escapeHtml } from './utils.js';
 import { registerActions } from './actions.js';
-import { formatPollDate, formatPollOption } from '../poll_dates.js';
+import { groupingAvailableStages, groupingSections, groupingDuplicateCount, groupingStored, groupingStore, GROUPING_KEY_POLLS } from './grouping.js';
+import { formatPollDate, formatPollOption, formatPollTime } from '../poll_dates.js';
 
 const MAX_OPTIONS = 50;
 const STATE_LABELS = {
@@ -252,8 +253,11 @@ function renderResults() {
 
     if (!poll.groups.length) {
         view.results.innerHTML = '<p class="input-hint">Keine Gruppe nimmt an dieser Abstimmung teil.</p>';
-    } else {
+    } else if (poll.mode === 'per_group') {
+        // Je Gruppe hat jede Gruppe ihr eigenes Ergebnis: eine Tabelle je Gruppe, kein Umschalter.
         view.results.innerHTML = poll.groups.map(group => renderGroupTable(poll, group)).join('');
+    } else {
+        view.results.innerHTML = renderJointTable(poll);
     }
     view.message.hidden = true;
     view.detail.hidden = false;
@@ -279,40 +283,105 @@ function renderCreatedAppointments(poll) {
     view.appointments.hidden = false;
 }
 
-function renderGroupTable(poll, group) {
-    const counts = groupCounts(poll, group);
+/** Spaltenkopf eines Vorschlags: Datum und Uhrzeit untereinander, damit mehr Spalten passen. */
+function optionHeadHtml(option) {
+    const time = formatPollTime(option);
+    return `<th><span class="poll-head-date">${escapeHtml(formatPollDate(option.date))}</span>`
+        + (time ? `<span class="poll-head-time">${escapeHtml(time)}</span>` : '') + '</th>';
+}
+
+/** Zeile eines Mitglieds; ohne Stimme leere Zellen je Vorschlag und ein Hinweis am Namen. */
+function memberRowHtml(poll, member) {
+    const name = `${escapeHtml(member.surname)}, ${escapeHtml(member.name)}`;
+    if (member.choices === null) {
+        const cells = poll.options.map(() => '<td class="poll-empty"></td>').join('');
+        return `<tr class="poll-no-vote"><td>${name} <small class="poll-no-vote-hint">keine Stimme</small></td>${cells}</tr>`;
+    }
+    const chosen = new Set(member.choices);
+    const cells = poll.options.map(o => (chosen.has(o.id)
+        ? '<td class="poll-yes" title="kann">✓</td>'
+        : '<td class="poll-no">–</td>')).join('');
+    return `<tr><td>${name}</td>${cells}</tr>`;
+}
+
+function votedCount(members) {
+    return members.filter(m => m.choices !== null).length;
+}
+
+/** Tabelle mit Kopf und Summenzeile; rows ist der fertige Inhalt des tbody. */
+function resultsTableHtml(poll, members, rows, emptyText) {
+    const counts = groupCounts(poll, { members });
     const max = Math.max(0, ...counts.values());
-    const voted = group.members.filter(m => m.choices !== null).length;
-    const head = poll.options.map(o => `<th>${escapeHtml(formatPollOption(o))}</th>`).join('');
-    const rows = group.members.map(member => {
-        const name = `${escapeHtml(member.surname)}, ${escapeHtml(member.name)}`;
-        if (member.choices === null) {
-            return `<tr class="poll-no-vote"><td>${name}</td><td colspan="${poll.options.length}">keine Stimme</td></tr>`;
-        }
-        const chosen = new Set(member.choices);
-        const cells = poll.options.map(o => (chosen.has(o.id)
-            ? '<td class="poll-yes" title="kann">✓</td>'
-            : '<td class="poll-no">–</td>')).join('');
-        return `<tr><td>${name}</td>${cells}</tr>`;
-    }).join('');
     const sums = poll.options.map(o => {
         const n = counts.get(o.id);
         return `<td class="${n > 0 && n === max ? 'poll-best' : ''}">${n}</td>`;
     }).join('');
-    const empty = group.members.length
+    const empty = members.length
         ? ''
-        : `<tr><td colspan="${poll.options.length + 1}" class="loading">Der Gruppe ist heute kein aktives Mitglied zugeordnet.</td></tr>`;
+        : `<tr><td colspan="${poll.options.length + 1}" class="loading">${escapeHtml(emptyText)}</td></tr>`;
     return `
-        <div class="poll-group-result">
-            <h3>${escapeHtml(group.name)} <small>${voted} von ${group.members.length} abgestimmt</small></h3>
             <div class="data-table poll-results-table">
                 <table>
-                    <thead><tr><th>Mitglied</th>${head}</tr></thead>
+                    <thead><tr><th>Mitglied</th>${poll.options.map(optionHeadHtml).join('')}</tr></thead>
                     <tbody>${rows}${empty}</tbody>
                     <tfoot><tr><th>Summe</th>${sums}</tr></tfoot>
                 </table>
-            </div>
+            </div>`;
+}
+
+function renderGroupTable(poll, group) {
+    const rows = group.members.map(member => memberRowHtml(poll, member)).join('');
+    return `
+        <div class="poll-group-result">
+            <h3>${escapeHtml(group.name)} <small>${votedCount(group.members)} von ${group.members.length} abgestimmt</small></h3>
+            ${resultsTableHtml(poll, group.members, rows, 'Der Gruppe ist heute kein aktives Mitglied zugeordnet.')}
         </div>`;
+}
+
+/**
+ * Gemeinsame Abstimmung: eine Tabelle aller Teilnahmeberechtigten (jedes
+ * Mitglied einmal), gegliedert wie Anwesenheit und Rückmeldungen
+ * (grouping.js). Wer in zwei Abschnitten steht, zählt in der Summe einmal.
+ */
+function renderJointTable(poll) {
+    const members = poll.members ?? [];
+    const stages = groupingAvailableStages(members);
+    const stage = groupingStored(GROUPING_KEY_POLLS, stages, 'group');
+    const emptyLabel = stage === 'subgroup' ? `Ohne ${subgroupLabel()}` : 'Ohne Gruppe';
+    const colspan = poll.options.length + 1;
+    const rows = groupingSections(members, stage, emptyLabel).map(section => {
+        const head = section.label === null ? '' : `
+            <tr class="poll-section-row"><th colspan="${colspan}" scope="colgroup">${escapeHtml(section.label)}
+                <small>${votedCount(section.members)} von ${section.members.length} abgestimmt</small></th></tr>`;
+        return head + section.members.map(member => memberRowHtml(poll, member)).join('');
+    }).join('');
+
+    let switcher = '';
+    if (stages.length > 1) {
+        const labels = { alpha: 'Alphabetisch', group: 'Gruppe', subgroup: subgroupLabel() };
+        switcher = `<div class="list-grouping">${stages.map(s => `
+            <button type="button" class="list-grouping__btn${stage === s ? ' is-active' : ''}"
+                    aria-pressed="${stage === s ? 'true' : 'false'}"
+                    data-action="polls-set-grouping" data-value="${escapeHtml(s)}">${escapeHtml(labels[s])}</button>`).join('')}</div>`;
+    }
+    const duplicates = groupingDuplicateCount(members, stage);
+    const hint = duplicates > 0
+        ? `<p class="list-grouping-hint">${duplicates === 1 ? '1 Mitglied steht' : `${duplicates} Mitglieder stehen`} in mehreren Abschnitten, die Summe zählt jedes einmal.</p>`
+        : '';
+    return `
+        <div class="poll-group-result">
+            <h3>Teilnahmeberechtigte <small>${votedCount(members)} von ${members.length} abgestimmt</small></h3>
+            ${switcher}${hint}
+            ${resultsTableHtml(poll, members, rows, 'Den Gruppen der Terminart ist heute kein aktives Mitglied zugeordnet.')}
+        </div>`;
+}
+
+function setResultsGrouping(stage) {
+    if (!current) {
+        return;
+    }
+    groupingStore(GROUPING_KEY_POLLS, stage);
+    renderResults();
 }
 
 function copyLink() {
@@ -355,22 +424,32 @@ function renderTypeSelect(selectedId) {
 }
 
 function renderGroupChecks(selected) {
-    // Eingefrorene Gruppen einer bestehenden Abstimmung auch dann zeigen, wenn
-    // es sie unter dem Namen nicht mehr gibt.
-    const groups = new Map((listData.groups ?? []).map(g => [Number(g.id), g.name]));
+    // Reihenfolge wie vom Server (sort_order, Name). Eingefrorene Gruppen einer
+    // bestehenden Abstimmung auch dann zeigen, wenn es sie nicht mehr gibt.
+    const groups = new Map((listData.groups ?? []).map(g => [Number(g.id), { name: g.name, sub: g.is_subgroup === true }]));
     for (const g of selected) {
         if (!groups.has(g.id)) {
-            groups.set(g.id, g.name);
+            groups.set(g.id, { name: g.name, sub: false });
         }
     }
+    if (!groups.size) {
+        view.groupsBox.innerHTML = '<p class="input-hint">Lege zuerst eine Gruppe an.</p>';
+        return;
+    }
     const ids = new Set(selected.map(g => g.id));
-    view.groupsBox.innerHTML = groups.size
-        ? [...groups].map(([id, name]) => `
-            <label class="checkbox-label">
-                <input type="checkbox" class="poll-group-check" value="${id}"${ids.has(id) ? ' checked' : ''}>
-                ${escapeHtml(name)}
-            </label>`).join('')
-        : '<p class="input-hint">Lege zuerst eine Gruppe an.</p>';
+    const block = (title, entries) => !entries.length ? '' : `
+        <div class="poll-group-block">
+            <p class="poll-group-block__title">${escapeHtml(title)}</p>
+            <div class="poll-group-grid">${entries.map(([id, g]) => `
+                <label class="checkbox-label">
+                    <input type="checkbox" class="poll-group-check" value="${id}"${ids.has(id) ? ' checked' : ''}>
+                    <span>${escapeHtml(g.name)}</span>
+                </label>`).join('')}
+            </div>
+        </div>`;
+    const all = [...groups];
+    view.groupsBox.innerHTML = block('Gruppen', all.filter(([, g]) => !g.sub))
+        + block(subgroupLabel(), all.filter(([, g]) => g.sub));
 }
 
 function optionRowHtml(option = {}) {
@@ -379,7 +458,7 @@ function optionRowHtml(option = {}) {
             <label>Tag*<input type="date" class="poll-option-date" required value="${escapeHtml(option.date ?? '')}"></label>
             <label>Beginn<input type="time" class="poll-option-start" value="${escapeHtml(option.start_time ?? '')}"></label>
             <label>Ende<input type="time" class="poll-option-end" value="${escapeHtml(option.end_time ?? '')}"></label>
-            <button class="btn-secondary poll-option-remove" type="button" data-action="polls-remove-option" title="Vorschlag entfernen">🗑</button>
+            <button class="action-btn btn-icon btn-delete poll-option-remove" type="button" data-action="polls-remove-option" title="Vorschlag entfernen" aria-label="Vorschlag entfernen">🗑</button>
         </div>`;
 }
 
@@ -530,7 +609,7 @@ function openCloseDialog() {
     const poll = current;
     const joint = poll.mode !== 'per_group';
     const items = joint
-        ? [{ group_id: null, label: 'Gemeinsamer Termin', include: true, option_id: bestOption(poll, poll.groups),
+        ? [{ group_id: null, label: 'Gemeinsamer Termin', include: true, option_id: bestOption(poll, [{ members: poll.members ?? [] }]),
              type_id: poll.type_id, new_type: null, title: poll.title, start_time: '', location: '', preview: null }]
         : poll.groups.map(g => ({ group_id: g.id, label: g.name, include: true, option_id: bestOption(poll, [g]),
              type_id: null, new_type: null, title: `${poll.title} ${g.name}`, start_time: '', location: '', preview: null }));
@@ -571,6 +650,11 @@ function namesList(members) {
     return members.map(m => `${escapeHtml(m.name)} ${escapeHtml(m.surname)}`).join(', ');
 }
 
+/** Eindeutige id eines Feldes im Abschlussdialog (für label for). */
+function fieldId(index, name) {
+    return `pollClose${index}-${name}`;
+}
+
 function typeAreaHtml(item, index) {
     if (closing.joint) {
         const type = (listData.types ?? []).find(t => Number(t.id) === item.type_id);
@@ -582,23 +666,25 @@ function typeAreaHtml(item, index) {
     }
     if (choices.length) {
         return `
-            <label>Terminart*
-                <select class="poll-item-type" data-action-change="polls-preview-close">
+            <div class="form-group">
+                <label for="${fieldId(index, 'type')}">Terminart*</label>
+                <select id="${fieldId(index, 'type')}" class="poll-item-type" data-action-change="polls-preview-close">
                     <option value="">Bitte wählen …</option>
                     ${choices.map(c => `<option value="${Number(c.id)}"${c.id === item.type_id ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                 </select>
-            </label>`;
+            </div>`;
     }
     if (item.new_type !== null) {
         return `
-            <label>Neue Terminart (nur diese Gruppe)*
-                <input type="text" class="poll-item-new-type" maxlength="100" value="${escapeHtml(item.new_type)}">
+            <div class="form-group">
+                <label for="${fieldId(index, 'new-type')}">Neue Terminart (nur diese Gruppe)*</label>
+                <input type="text" id="${fieldId(index, 'new-type')}" class="poll-item-new-type" maxlength="100" value="${escapeHtml(item.new_type)}">
                 <small class="input-hint">Entsteht beim Abschließen mit Standardwerten, später in der Terminartenverwaltung änderbar.</small>
-            </label>`;
+            </div>`;
     }
     if (isAdmin) {
         return `
-            <div class="poll-item-type-missing">
+            <div class="form-group poll-item-type-missing">
                 <p class="input-hint">Es gibt keine Terminart, deren einzige Gruppe „${escapeHtml(item.label)}“ ist.</p>
                 <button class="btn-secondary" type="button" data-action="polls-create-type" data-index="${index}">Terminart anlegen</button>
             </div>`;
@@ -642,19 +728,33 @@ function renderCloseItems() {
             `<option value="${Number(o.id)}"${o.id === item.option_id ? ' selected' : ''}>${escapeHtml(formatPollOption(o))}</option>`
         ).join('');
         const include = closing.joint ? '' : `
-            <label class="checkbox-label">
-                <input type="checkbox" class="poll-item-include" data-action-change="polls-preview-close"${item.include ? ' checked' : ''}>
-                Termin für diese Gruppe anlegen
-            </label>`;
+            <div class="form-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" class="poll-item-include" data-action-change="polls-preview-close"${item.include ? ' checked' : ''}>
+                    Termin für diese Gruppe anlegen
+                </label>
+            </div>`;
+        const id = name => fieldId(index, name);
         const fields = !item.include ? '' : `
             <div class="poll-item-fields">
-                <label>Vorschlag*
-                    <select class="poll-item-option" data-action-change="polls-preview-close">${optionChoices}</select>
-                </label>
+                <div class="form-group">
+                    <label for="${id('option')}">Vorschlag*</label>
+                    <select id="${id('option')}" class="poll-item-option" data-action-change="polls-preview-close">${optionChoices}</select>
+                </div>
                 ${typeAreaHtml(item, index)}
-                <label>Titel*<input type="text" class="poll-item-title" value="${escapeHtml(item.title)}"></label>
-                ${needsStart ? `<label>Beginn* (der Vorschlag hat keine Uhrzeit)<input type="time" class="poll-item-start" required data-action-change="polls-preview-close" value="${escapeHtml(item.start_time)}"></label>` : ''}
-                <label>Ort<input type="text" class="poll-item-location" value="${escapeHtml(item.location)}"></label>
+                <div class="form-group">
+                    <label for="${id('title')}">Titel*</label>
+                    <input type="text" id="${id('title')}" class="poll-item-title" value="${escapeHtml(item.title)}">
+                </div>
+                ${needsStart ? `
+                <div class="form-group">
+                    <label for="${id('start')}">Beginn* (der Vorschlag hat keine Uhrzeit)</label>
+                    <input type="time" id="${id('start')}" class="poll-item-start" required data-action-change="polls-preview-close" value="${escapeHtml(item.start_time)}">
+                </div>` : ''}
+                <div class="form-group">
+                    <label for="${id('location')}">Ort</label>
+                    <input type="text" id="${id('location')}" class="poll-item-location" value="${escapeHtml(item.location)}">
+                </div>
             </div>`;
         // Ausgelassene Gruppen behalten ihren Vorschlag, ohne dass er sichtbar ist.
         const hiddenOption = item.include ? '' : `<select class="poll-item-option" hidden>${optionChoices}</select>
@@ -929,5 +1029,6 @@ registerActions({
         updateOptionControls();
     },
     'polls-save': () => savePoll(),
+    'polls-set-grouping': (el) => setResultsGrouping(el.dataset.value),
     'polls-submit-close': () => submitClose(),
 });

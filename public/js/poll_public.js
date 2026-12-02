@@ -56,7 +56,7 @@ function showMessage(text) {
 }
 
 async function loadPoll() {
-    if (!/^[0-9a-f]{64}$/.test(token)) {
+    if (!/^[0-9a-f]{32}$/.test(token)) {
         showMessage('Dieser Abstimmungslink ist ungültig.');
         return false;
     }
@@ -175,15 +175,5 @@ function showDone(counts, chosen) {
         }
     }
 }
-
-byId('pollAgain').addEventListener('click', () => {
-    for (const input of optionsList.querySelectorAll('input:checked')) input.checked = false;
-    byId('pollFirstName').value = '';
-    byId('pollLastName').value = '';
-    status.textContent = '';
-    done.hidden = true;
-    form.hidden = false;
-    byId('pollFirstName').focus();
-});
 
 loadPoll();

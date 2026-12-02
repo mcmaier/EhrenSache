@@ -87,9 +87,40 @@
     color: var(--text-light);
 }
 
-.poll-results-table tr.poll-no-vote td {
+/* Spaltenkopf: Datum und Uhrzeit untereinander, so passen mehr Vorschläge nebeneinander */
+.poll-results-table thead th:not(:first-child) {
+    text-align: center;
+}
+
+.poll-results-table .poll-head-date,
+.poll-results-table .poll-head-time {
+    display: block;
+}
+
+.poll-results-table .poll-head-time {
+    color: var(--text-medium);
+    font-weight: 400;
+}
+
+.poll-results-table tr.poll-no-vote td:first-child {
     color: var(--text-light);
+}
+
+.poll-results-table .poll-no-vote-hint {
+    margin-left: var(--spacing-xs);
     font-style: italic;
+}
+
+/* Abschnitt der gemeinsamen Auswertung (Gliederung nach Gruppe / Untergruppe) */
+.poll-results-table tr.poll-section-row th {
+    background: var(--bg-gray);
+    text-align: left;
+}
+
+.poll-results-table tr.poll-section-row small {
+    margin-left: var(--spacing-xs);
+    color: var(--text-light);
+    font-weight: 400;
 }
 
 .poll-results-table tfoot td.poll-best {
@@ -110,10 +141,32 @@
     font-weight: 500;
 }
 
-.poll-group-options {
-    display: flex;
-    flex-wrap: wrap;
+/* Gruppenauswahl „Je Gruppe“: Blöcke Gruppen und Untergruppen, je ein Raster */
+.poll-group-block + .poll-group-block {
+    margin-top: var(--spacing-sm);
+}
+
+.poll-group-block__title {
+    margin-bottom: var(--spacing-xs);
+    color: var(--text-medium);
+    font-weight: 600;
+}
+
+.poll-group-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: var(--spacing-xs) var(--spacing-md);
+}
+
+.poll-group-grid label {
+    min-width: 0;
+    margin-bottom: 0;
+    font-weight: 400;
+}
+
+.poll-group-grid label span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .poll-option-row {
@@ -129,7 +182,13 @@
     flex: 1 1 8rem;
     flex-direction: column;
     gap: 2px;
+    margin-bottom: 0;
     font-size: 0.875rem;
+}
+
+/* Löschknopf mittig zur Höhe der Eingabefelder (44 px) */
+.poll-option-row .poll-option-remove {
+    margin-bottom: 6px;
 }
 
 /* Abschluss */
@@ -147,17 +206,11 @@
 }
 
 .poll-item-fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: var(--spacing-sm) var(--spacing-md);
-    margin: var(--spacing-sm) 0;
+    margin-top: var(--spacing-sm);
 }
 
-.poll-item-fields label {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.875rem;
+.poll-close-item .form-group {
+    margin-bottom: var(--spacing-md);
 }
 
 .poll-close-item p {

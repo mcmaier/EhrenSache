@@ -214,3 +214,81 @@ test('Dashboard: Vorschau uebernimmt Eingaben vor dem Neuzeichnen und zeigt Konf
     $info = $fn('function previewInfoHtml');
     assertTrue(str_contains($info, 'new Map()'), 'Konflikte aus Vorschau und 409 werden nicht zusammengefasst');
 });
+
+// ============================================
+// Korrekturen aus der Handprüfung (Task 10)
+// ============================================
+
+/** Rumpf einer Funktion in polls.js (bis zur nächsten function-Deklaration). */
+function plJsFunction(string $js, string $head): string
+{
+    $start = strpos($js, $head . '(');
+    assertTrue($start !== false, $head . '() nicht gefunden');
+    $end = preg_match('/\n(?:export\s+)?(?:async\s+)?function\s/', $js, $m, PREG_OFFSET_CAPTURE, $start + 1)
+        ? $m[0][1] : strlen($js);
+
+    return substr($js, $start, $end - $start);
+}
+
+test('Formulare: Radio-Zeilen wie Checkbox-Zeilen (Knopf links, Text daneben)', function () use ($plRoot) {
+    $css = (string) sourceCode($plRoot . '/public/css/components/forms.css');
+    assertTrue(str_contains($css, '.form-group label:has(input[type="radio"])'), 'Label mit Radio wird nicht als Zeile gesetzt');
+    assertTrue(preg_match('/\.form-group input\[type="radio"\][^{]*\{[^}]*width:\s*auto/s', $css) === 1
+        || preg_match('/\.form-group input\[type="checkbox"\],\s*\.form-group input\[type="radio"\]\s*\{[^}]*width:\s*auto/s', $css) === 1,
+        'Radio behält die volle Breite der Eingabefelder');
+});
+
+test('Dashboard: Vorschlag entfernen ist ein Löschknopf, auf Höhe der Felder', function () use ($plRoot) {
+    $row = plJsFunction((string) sourceCode($plRoot . '/public/js/modules/polls.js'), 'function optionRowHtml');
+    assertTrue(preg_match('/<button class="[^"]*\bbtn-delete\b[^"]*"[^>]*data-action="polls-remove-option"/', $row) === 1,
+        'Entfernen-Knopf nutzt nicht btn-delete');
+    assertTrue(!str_contains($row, 'btn-secondary'), 'Entfernen-Knopf ist noch btn-secondary (grün)');
+    $css = (string) sourceCode($plRoot . '/public/css/sections/polls.css');
+    assertTrue(preg_match('/\.poll-option-row\s*\{[^}]*align-items:\s*(?:flex-)?end/s', $css) === 1, 'Zeile richtet nicht unten aus');
+});
+
+test('Dashboard: Gruppenauswahl getrennt in Gruppen und Untergruppen, als Raster', function () use ($plRoot) {
+    $fn = plJsFunction((string) sourceCode($plRoot . '/public/js/modules/polls.js'), 'function renderGroupChecks');
+    assertTrue(str_contains($fn, 'is_subgroup'), 'renderGroupChecks trennt nicht nach is_subgroup');
+    assertTrue(str_contains($fn, 'subgroupLabel()'), 'Überschrift der Untergruppen kommt nicht aus subgroupLabel()');
+    assertTrue(str_contains($fn, 'poll-group-grid'), 'kein Raster poll-group-grid');
+    $css = (string) sourceCode($plRoot . '/public/css/sections/polls.css');
+    assertTrue(preg_match('/\.poll-group-grid\s*\{[^}]*display:\s*grid/s', $css) === 1, '.poll-group-grid ist kein Grid');
+});
+
+test('Dashboard: Auswertung bricht Kopf in Datum und Uhrzeit, „keine Stimme“ bleibt spaltentreu', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    assertSame(0, preg_match('/colspan="[^"]*"\s*>\s*keine Stimme/', $js), '„keine Stimme“ über alle Spalten gestreckt');
+    assertTrue(str_contains($js, 'poll-head-date') && str_contains($js, 'poll-head-time'), 'Spaltenkopf nicht zweizeilig');
+    $dates = (string) sourceCode($plRoot . '/public/js/poll_dates.js');
+    assertTrue(str_contains($dates, 'export function formatPollTime'), 'formatPollTime fehlt in poll_dates.js');
+});
+
+test('Dashboard: Abschlussdialog nutzt form-group mit Label über dem Feld', function () use ($plRoot) {
+    $fn = plJsFunction((string) sourceCode($plRoot . '/public/js/modules/polls.js'), 'function renderCloseItems')
+        . plJsFunction((string) sourceCode($plRoot . '/public/js/modules/polls.js'), 'function typeAreaHtml');
+    assertTrue(substr_count($fn, 'class="form-group"') >= 4, 'zu wenige form-group im Abschlussdialog');
+    assertSame(0, preg_match('/<label>[^<]*<(?:input|select)/', $fn), 'Label umschließt das Feld noch (alte Gestaltung)');
+    assertTrue(preg_match_all('/<label for="\$\{/', $fn) >= 4, 'Labels ohne for');
+});
+
+test('Dashboard: gemeinsame Auswertung mit Gliederungsumschalter aus grouping.js', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    foreach (['groupingAvailableStages', 'groupingSections', 'groupingStored', 'groupingStore', 'GROUPING_KEY_POLLS'] as $name) {
+        assertTrue(preg_match('/^import \{[^}]*\b' . $name . '\b[^}]*\} from \'\.\/grouping\.js\';/m', $js) === 1, "{$name} nicht aus grouping.js importiert");
+    }
+    assertTrue(str_contains($js, 'class="list-grouping"'), 'Leiste .list-grouping fehlt');
+    assertTrue(preg_match("/^\s+'polls-set-grouping':/m", $js) === 1, 'Aktion polls-set-grouping nicht registriert');
+    $grouping = (string) sourceCode($plRoot . '/public/js/modules/grouping.js');
+    assertTrue(preg_match("/export const GROUPING_KEY_POLLS\s*=\s*'es_grouping_polls';/", $grouping) === 1, 'eigener Speicherschlüssel fehlt');
+});
+
+test('Abstimmungsseite: kein Knopf für eine weitere Stimme, Token 32 Hex', function () use ($plRoot) {
+    $html = (string) sourceCode($plRoot . '/public/abstimmung.html');
+    $js   = (string) sourceCode($plRoot . '/public/js/poll_public.js');
+    assertTrue(!str_contains($html, 'pollAgain') && !str_contains($js, 'pollAgain'), 'Knopf „Weitere Stimme abgeben“ ist noch da');
+    assertTrue(str_contains($js, '/^[0-9a-f]{32}$/'), 'poll_public.js prüft nicht auf 32 Hex');
+    assertTrue(!str_contains($js, '{64}'), 'poll_public.js prüft noch auf 64 Zeichen');
+    $php = (string) sourceCode($plRoot . '/private/handlers/poll_public.php');
+    assertTrue(str_contains($php, "'/^[0-9a-f]{32}$/D'"), 'poll_public.php prüft nicht auf 32 Hex');
+});

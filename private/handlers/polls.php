@@ -33,14 +33,15 @@ function pollAssertNotExpired(array $options): void
     }
 }
 
-/** Gruppen für die Auswahl im Dashboard. */
+/** Gruppen für die Auswahl im Dashboard, Untergruppen (Register) markiert. */
 function pollsGroupList(PDO $db, string $prefix): array
 {
-    $groups = $db->query("SELECT group_id AS id, group_name AS name
+    $groups = $db->query("SELECT group_id AS id, group_name AS name, is_subgroup
                           FROM {$prefix}member_groups ORDER BY sort_order, group_name, group_id")
                  ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($groups as &$group) {
-        $group['id'] = (int) $group['id'];
+        $group['id']          = (int) $group['id'];
+        $group['is_subgroup'] = (int) $group['is_subgroup'] === 1;
     }
 
     return $groups;
@@ -249,6 +250,23 @@ function pollsDetail(PDO $db, $database, int $id): void
         $groupsOut[] = ['id' => $group['id'], 'name' => $group['name'], 'members' => $members];
     }
 
+    // Gemeinsam: eine Tabelle aller Teilnahmeberechtigten, jedes Mitglied einmal,
+    // mit groups/subgroups für den Gliederungsumschalter (Form wie attendance_list).
+    $jointMembers = null;
+    if ($poll['mode'] !== 'per_group') {
+        $unique = [];
+        foreach ($groupsOut as $group) {
+            foreach ($group['members'] as $member) {
+                $unique[$member['member_id']] ??= $member;
+            }
+        }
+        $jointMembers = array_values($unique);
+        usort($jointMembers, static fn(array $a, array $b): int =>
+            [$a['surname'], $a['name'], $a['member_id']] <=> [$b['surname'], $b['name'], $b['member_id']]);
+        $jointMembers = groupsAttachToMembers($db, $database, $jointMembers, array_column($groups, 'id'),
+            $today->format('Y-m-d'));
+    }
+
     $apptStmt = $db->prepare("SELECT appointment_id, group_id, option_id FROM {$prefix}poll_appointments
                               WHERE poll_id = ? ORDER BY appointment_id");
     $apptStmt->execute([$id]);
@@ -261,7 +279,7 @@ function pollsDetail(PDO $db, $database, int $id): void
         ];
     }
 
-    pollsRespond(200, ['success' => true, 'data' => [
+    $out = [
         'id'           => $id,
         'title'        => $poll['title'],
         'description'  => $poll['description'],
@@ -276,7 +294,11 @@ function pollsDetail(PDO $db, $database, int $id): void
         'options'      => $options,
         'groups'       => $groupsOut,
         'appointments' => $appointments,
-    ]]);
+    ];
+    if ($jointMembers !== null) {
+        $out['members'] = $jointMembers;
+    }
+    pollsRespond(200, ['success' => true, 'data' => $out]);
 }
 
 function pollsCreate(PDO $db, $database, array $data, int $userId): void
@@ -292,7 +314,7 @@ function pollsCreate(PDO $db, $database, array $data, int $userId): void
         return;
     }
     $expires = pollExpiry($options)->format('Y-m-d H:i:s');
-    $token   = bin2hex(random_bytes(32));
+    $token   = pollNewToken();
 
     $db->beginTransaction();
     try {

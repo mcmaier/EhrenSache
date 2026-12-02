@@ -111,6 +111,7 @@ export function groupingStore(key, stage) {
 
 export const GROUPING_KEY_ATTENDANCE = 'es_grouping_attendance';
 export const GROUPING_KEY_RESPONSES  = 'es_grouping_responses';
+export const GROUPING_KEY_POLLS      = 'es_grouping_polls';
 
 /** Zählt Rückmeldungen eines Abschnitts; alles außer yes/maybe/no ist offen. */
 export function groupingStatusCounts(members) {

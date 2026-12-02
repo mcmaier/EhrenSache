@@ -31,7 +31,7 @@ function pollsMigrate(PDO $pdo, string $prefix): array
         'polls' => <<<'SQL'
             CREATE TABLE IF NOT EXISTS `{PREFIX}polls` (
               `poll_id` int(11) NOT NULL AUTO_INCREMENT,
-              `token` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+              `token` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
               `title` varchar(120) NOT NULL,
               `description` text DEFAULT NULL,
               `mode` enum('joint','per_group') NOT NULL,

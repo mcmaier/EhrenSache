@@ -25,9 +25,15 @@ export function formatPollDate(date) {
     return dateFormat.format(new Date(date + 'T00:00:00Z'));
 }
 
-export function formatPollOption({ date, start_time, end_time }) {
-    const day = formatPollDate(date);
-    if (start_time && end_time) return `${day}, ${start_time}–${end_time} Uhr`;
-    if (start_time) return `${day}, ${start_time} Uhr`;
-    return day;
+/** Uhrzeit eines Vorschlags („10:00–12:00 Uhr“, „10:00 Uhr“), leer ohne Beginn. */
+export function formatPollTime({ start_time, end_time }) {
+    if (start_time && end_time) return `${start_time}–${end_time} Uhr`;
+    if (start_time) return `${start_time} Uhr`;
+    return '';
+}
+
+export function formatPollOption(option) {
+    const day = formatPollDate(option.date);
+    const time = formatPollTime(option);
+    return time ? `${day}, ${time}` : day;
 }

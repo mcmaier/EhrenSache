@@ -103,6 +103,23 @@ function pollExpiry(array $options): DateTimeImmutable
     return $midnight->modify('+1 day')->setTimezone(new DateTimeZone('UTC'));
 }
 
+/** Zugang der öffentlichen Seite: 32 Hex-Zeichen (128 Bit), hält den Link kurz. */
+function pollNewToken(): string
+{
+    return bin2hex(random_bytes(16));
+}
+
+/**
+ * Beschriftung der Gruppenauswahl auf der öffentlichen Seite: die Bezeichnung
+ * der Untergruppen (z. B. „Register“) nur, wenn alle Gruppen Untergruppen sind.
+ *
+ * @param list<bool> $isSubgroup je Gruppe der Abstimmung
+ */
+function pollGroupLabel(array $isSubgroup, string $subgroupLabel): string
+{
+    return $isSubgroup !== [] && !in_array(false, $isSubgroup, true) ? $subgroupLabel : 'Gruppe';
+}
+
 /** Name für den Abgleich: Leerraum zusammenfassen, trimmen, kleinschreiben; null wenn leer. */
 function pollNormalizeName($name): ?string
 {
