@@ -409,3 +409,107 @@ function pollCastVote(PDO $db, $database, array $poll, array $options, int $memb
         'counts' => $poll['visibility'] === 'counts' ? pollVoteCounts($db, $prefix, $pollId, $scope, $optionIds) : null,
     ];
 }
+
+/**
+ * Gruppen aus $pollGroupIds, in denen das Mitglied heute (Europe/Berlin) ist, bei heute aktivem
+ * Mitglied. Dieselbe Regel wie pollFindMember(), nur ohne Namen. Reihenfolge: sort_order der
+ * Gruppe, dann id; die erste ist bei gemeinsamen Abstimmungen die gespeicherte Gruppe.
+ *
+ * @param Database $database
+ * @param list<int> $pollGroupIds
+ * @return list<int>
+ */
+function pollMemberGroups(PDO $db, $database, int $memberId, array $pollGroupIds): array
+{
+    if ($pollGroupIds === []) {
+        return [];
+    }
+    $prefix       = $database->table('');
+    $today        = new DateTimeImmutable('now', new DateTimeZone(POLL_TIMEZONE));
+    $dateSql      = $db->quote($today->format('Y-m-d'));
+    $assignments  = groupAssignmentsSql($database);
+    $groupActive  = groupAssignmentActiveOn('ga', $dateSql);
+    $memberActive = getMemberActivityWhere('m', $dateSql, false, $database);
+    $marks        = implode(',', array_fill(0, count($pollGroupIds), '?'));
+    $stmt = $db->prepare("SELECT DISTINCT g.group_id, g.sort_order
+                          FROM {$prefix}members m
+                          JOIN {$assignments} ga ON ga.member_id = m.member_id
+                          JOIN {$prefix}member_groups g ON g.group_id = ga.group_id
+                          WHERE m.member_id = ? AND ga.group_id IN ({$marks}) AND {$groupActive} AND {$memberActive}
+                          ORDER BY g.sort_order, g.group_id");
+    $stmt->execute(array_merge([$memberId], $pollGroupIds));
+
+    return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/**
+ * Offene Abstimmungen für ein angemeldetes Mitglied (Check-in-App, offene Punkte): je
+ * Abstimmung ein Eintrag, bei "je Gruppe" je Gruppe des Mitglieds einer. Nie Token oder Namen;
+ * Zahlen nur bei Sichtbarkeit counts und nach eigener Stimme.
+ *
+ * @param Database $database
+ * @return list<array{poll_id: int, group_id: ?int, group_name: ?string, title: string, description: ?string,
+ *                    expires_at: string, revision: string, options: list<array>, my_choices: ?list<int>, counts?: array}>
+ */
+function pollsOpenForMember(PDO $db, $database, int $memberId): array
+{
+    $prefix = $database->table('');
+    $stmt = $db->prepare("SELECT DISTINCT p.* FROM {$prefix}polls p
+                          JOIN {$prefix}poll_groups pg ON pg.poll_id = p.poll_id
+                          WHERE p.status = 'open' AND p.expires_at > ?
+                          ORDER BY p.expires_at, p.poll_id");
+    $stmt->execute([gmdate('Y-m-d H:i:s')]);
+
+    $entries = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $poll) {
+        $pollId = (int) $poll['poll_id'];
+        $groups = pollLoadGroups($db, $database, $pollId);
+        $mine   = pollMemberGroups($db, $database, $memberId, array_column($groups, 'id'));
+        if ($mine === []) {
+            continue;
+        }
+        $options   = pollLoadOptions($db, $database, $pollId);
+        $optionIds = array_column($options, 'id');
+        $revision  = pollRevision($poll, $options, $groups);
+        $names     = array_column($groups, 'name', 'id');
+        $perGroup  = $poll['mode'] === 'per_group';
+
+        foreach ($perGroup ? $mine : [$mine[0]] as $groupId) {
+            $scope = $perGroup ? $groupId : 0;
+            $vote  = $db->prepare("SELECT vote_id FROM {$prefix}poll_votes WHERE poll_id = ? AND member_id = ? AND scope_group_id = ?");
+            $vote->execute([$pollId, $memberId, $scope]);
+            $voteId = $vote->fetchColumn();
+
+            $myChoices = null;
+            if ($voteId !== false) {
+                $rows = $db->prepare("SELECT option_id FROM {$prefix}poll_vote_choices WHERE vote_id = ?");
+                $rows->execute([(int) $voteId]);
+                $chosen    = array_map('intval', $rows->fetchAll(PDO::FETCH_COLUMN));
+                $myChoices = array_values(array_filter($optionIds, static fn(int $id): bool => in_array($id, $chosen, true)));
+            }
+
+            $entry = [
+                'poll_id'     => $pollId,
+                'group_id'    => $perGroup ? $groupId : null,
+                'group_name'  => $perGroup ? ($names[$groupId] ?? null) : null,
+                'title'       => (string) $poll['title'],
+                'description' => $poll['description'] === null ? null : (string) $poll['description'],
+                'expires_at'  => (string) $poll['expires_at'],
+                'revision'    => $revision,
+                'options'     => array_map(static fn(array $o): array => [
+                    'option_id'  => $o['id'],
+                    'date'       => $o['date'],
+                    'start_time' => $o['start_time'],
+                    'end_time'   => $o['end_time'],
+                ], $options),
+                'my_choices'  => $myChoices,
+            ];
+            if ($poll['visibility'] === 'counts' && $myChoices !== null) {
+                $entry['counts'] = pollVoteCounts($db, $prefix, $pollId, $scope, $optionIds);
+            }
+            $entries[] = $entry;
+        }
+    }
+
+    return $entries;
+}

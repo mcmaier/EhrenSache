@@ -99,6 +99,7 @@ require_once '../../private/handlers/calendar.php';
 require_once '../../private/helpers/polls.php';
 require_once '../../private/handlers/polls.php';
 require_once '../../private/handlers/poll_public.php';
+require_once '../../private/handlers/my_polls.php';
 
 
 // ============================================
@@ -782,6 +783,9 @@ try {
         break;
     case 'my_open_items':
         handleMyOpenItems($db, $database, $request_method, $authUserRole, $authMemberId);
+        break;
+    case 'my_polls':
+        handleMyPolls($db, $database, $request_method, $authUserRole, $authMemberId);
         break;
     case 'session_info':
         getSessionStatus($request_method);

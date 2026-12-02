@@ -4465,6 +4465,70 @@ zählt sie je Gruppe getrennt.
 
 ---
 
+## Terminabstimmung für Mitglieder (my_polls)
+
+Seit FI-26 (Check-in-App). Angemeldete Mitglieder sehen die offenen Abstimmungen ihrer Gruppen und
+stimmen ohne Namenseingabe ab. Gilt nur für das **eigene** Mitglied, auch für Admin und Manager.
+Abschaltbar über `polls_enabled` (aus: `403` mit `"code": "FEATURE_DISABLED"`). Geräte: `403`.
+Ohne verknüpftes Mitglied liefert `GET` eine leere Liste, `POST` antwortet `403`. Antworten tragen
+`Cache-Control: no-store`, nie ein Token, nie Namen; Fehler `{"success": false, "message": "…"}`.
+**Demo-Betrieb:** `GET` geht durch, `POST` sperrt der Wächter.
+
+### Offene Abstimmungen abrufen
+
+`GET ?resource=my_polls`
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "poll_id": 7,
+      "group_id": null,
+      "group_name": null,
+      "title": "Probenwochenende",
+      "description": "Wann passt es?",
+      "expires_at": "2031-06-15 00:00:00",
+      "revision": "9c1f…",
+      "options": [
+        {"option_id": 41, "date": "2031-06-12", "start_time": null, "end_time": null},
+        {"option_id": 42, "date": "2031-06-14", "start_time": "19:30", "end_time": "21:00"}
+      ],
+      "my_choices": [41],
+      "counts": {"41": 3, "42": 5}
+    }
+  ]
+}
+```
+
+Ein Eintrag je Abstimmung; bei „je Gruppe“ einer je Gruppe des Mitglieds (`group_id` und
+`group_name` gesetzt, sonst `null`). Berechtigt ist, wer heute aktiv und heute einer Gruppe der
+Abstimmung zugeordnet ist. `expires_at` ist UTC. `my_choices` ist `null`, solange das Mitglied
+nicht abgestimmt hat (eine Stimme über den Abstimmungslink zählt), sonst die gewählten `option_id`.
+`counts` (Stimmen je Vorschlag der eigenen Gruppe bzw. aller) gibt es nur bei Sichtbarkeit
+`counts` **und** erst nach eigener Stimme. Abgelaufene und abgeschlossene Abstimmungen fehlen.
+
+### Abstimmen
+
+`POST ?resource=my_polls` mit
+
+```json
+{"poll_id": 7, "group_id": null, "revision": "9c1f…", "choices": [41, 42]}
+```
+
+`group_id` ist bei „je Gruppe“ die Gruppe des Eintrags, bei gemeinsamen Abstimmungen `null`
+(der Server wählt die erste passende Gruppe nach Reihenfolge und ID). Eine erneute Stimme **ersetzt**
+die alte; Link- und App-Stimme desselben Mitglieds sind dieselbe Stimme.
+
+- `201 {"success": true}`; bei Sichtbarkeit `counts` zusätzlich `"counts": {"41": 3, "42": 5}`
+- `400` bei ungültigem Rumpf oder ungültigen `choices`
+- `403`, wenn das Mitglied für diese Abstimmung (bzw. Gruppe) nicht berechtigt ist, oder ohne Mitglied
+- `404` bei unbekannter Abstimmung
+- `409` mit `reload: true`, wenn die Abstimmung seit dem Laden geändert wurde (`revision` weicht ab)
+- `410` bei abgelaufener oder abgeschlossener Abstimmung
+
+---
+
 ## Fehlerbehandlung
 
 ### Typische Fehler-Responses
