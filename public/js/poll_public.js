@@ -9,6 +9,7 @@
  * Teile: Christian (chadam77), PR 13, überarbeitet 2026-12
  */
 
+import './theme.js';
 import { formatPollOption } from './poll_dates.js';
 
 // Öffentliche Abstimmungsseite (FI-26). Der Token steht im URL-Fragment und
@@ -71,7 +72,10 @@ async function loadPoll() {
         const poll = result.data;
         revision = poll.revision;
         byId('pollTitle').textContent = poll.title;
-        document.title = poll.title + ' · EhrenSache';
+        // theme.js ist oben importiert und damit fertig geladen; es hat den Titel
+        // auf den Vereinsnamen gesetzt, der Abstimmungstitel kommt davor.
+        const orgName = byId('pollOrgName').textContent.trim();
+        document.title = orgName ? poll.title + ' – ' + orgName : poll.title;
         const description = byId('pollDescription');
         description.textContent = poll.description ?? '';
         description.hidden = !poll.description;

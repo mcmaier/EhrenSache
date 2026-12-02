@@ -17,10 +17,15 @@
     <meta name="referrer" content="no-referrer">
     <title>Terminabstimmung · EhrenSache</title>
     <link rel="stylesheet" href="css/v1.23.1/abstimmung.css">
+    <script type="module" src="js/v1.23.1/theme.js"></script>
     <script type="module" src="js/v1.23.1/poll_public.js"></script>
 </head>
 <body>
     <main>
+        <header class="poll-brand">
+            <img class="org-logo" src="assets/logo-default.png" alt="Logo">
+            <p class="org-name" id="pollOrgName"></p>
+        </header>
         <h1 id="pollTitle">Terminabstimmung</h1>
         <p id="pollDescription" class="poll-description" hidden></p>
         <p id="pollStatus" role="status">Abstimmung wird geladen …</p>

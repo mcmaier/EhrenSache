@@ -35,6 +35,25 @@ test('Abstimmungsseite: kein Inline-Skript, keine on…-Attribute, nur lokale Qu
     assertSame(0, preg_match('/\b(?:href|src)\s*=\s*["\']\s*javascript:/i', $html), 'javascript:-URL');
 });
 
+test('Abstimmungsseite: Branding ueber theme.js, Logo und Vereinsname im Markup', function () use ($plRoot) {
+    $html = (string) sourceCodeIfExists($plRoot . '/public/abstimmung.html');
+    $version = json_decode((string) sourceCode($plRoot . '/version.json'), true)['version'];
+    assertTrue(str_contains($html, '<script type="module" src="js/v' . $version . '/theme.js"></script>'),
+        'theme.js wird nicht ueber den Versionspfad eingebunden');
+    assertSame(1, preg_match('/<img\s+class="org-logo"/', $html), 'Logo-Element .org-logo fehlt');
+    assertSame(1, preg_match('/<[a-z0-9]+\s+class="org-name"/', $html), 'Element .org-name fehlt');
+    $theme = (string) sourceCode($plRoot . '/public/js/theme.js');
+    assertTrue(str_contains($theme, "'.org-logo, .login-logo'") && str_contains($theme, "'.org-name'"),
+        'theme.js nutzt die erwarteten Selektoren nicht mehr');
+});
+
+test('Abstimmungsseite: Seitentitel mit Abstimmungstitel nach dem Laden von theme.js', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/poll_public.js');
+    assertTrue(str_contains($js, "import './theme.js';"), 'poll_public.js wartet nicht auf theme.js');
+    assertSame(1, preg_match('/document\.title\s*=\s*orgName\s*\?\s*poll\.title/', $js),
+        'Seitentitel enthaelt nicht den Abstimmungstitel');
+});
+
 test('Abstimmungsseite: Token aus location.hash, nicht aus der Query', function () use ($plRoot) {
     $js = (string) sourceCodeIfExists($plRoot . '/public/js/poll_public.js');
     assertTrue($js !== '', 'public/js/poll_public.js fehlt');

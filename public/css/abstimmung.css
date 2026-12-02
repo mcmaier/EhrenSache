@@ -11,7 +11,7 @@
 
 :root {
     color: #172534;
-    background: #edf2f6;
+    background: var(--background-color, #edf2f6);
     font: 1rem/1.5 system-ui, sans-serif;
 }
 
@@ -23,6 +23,43 @@ main {
     background: #fff;
     border: 1px solid #d5dfe8;
     border-radius: .75rem;
+}
+
+/* Kopf mit Logo und Vereinsname; theme.js füllt .org-logo und .org-name. */
+.poll-brand {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 3px solid var(--primary-color, #205a88);
+}
+
+.org-logo {
+    display: none;
+    flex: none;
+    width: auto;
+    max-width: 5rem;
+    height: 4rem;
+    object-fit: contain;
+}
+
+.poll-brand .org-name {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+    .org-logo {
+        max-width: 3.5rem;
+        height: 2.75rem;
+    }
+
+    .poll-brand .org-name {
+        font-size: 1.05rem;
+    }
 }
 
 h1 {
@@ -93,8 +130,8 @@ button {
     font: inherit;
     font-weight: 650;
     color: white;
-    background: #205a88;
-    border: 1px solid #205a88;
+    background: var(--primary-color, #205a88);
+    border: 1px solid var(--primary-color, #205a88);
     border-radius: .35rem;
     cursor: pointer;
 }
