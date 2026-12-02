@@ -87,7 +87,7 @@ EhrenSache/
 │   │   ├── appointment_types.php, appointment_responses.php, activity_types.php
 │   │   ├── work_sessions.php   # Arbeitszeiterfassung
 │   │   ├── statistics.php, export.php, import.php, settings.php
-│   │   ├── attendance_list.php, my_data.php, my_open_items.php
+│   │   ├── attendance_list.php, my_data.php, my_open_items.php, my_polls.php
 │   │   ├── auto_checkin.php, totp_checkin.php, station.php
 │   │   ├── regenerate_token.php, change_password.php, change_pin.php, user_mailer.php
 │   │   ├── calendar.php        # Kalender-Abo: Verwaltung calendar_feed und öffentlicher Feed calendar
@@ -175,7 +175,7 @@ Request-Parameter: `?resource=<name>&id=<id>`
 
 **Ressourcen:** members, appointments, records, exceptions, users, membership_dates,
 member_groups, appointment_types, appointment_responses, activity_types, work_sessions,
-statistics, available_years, calendar_feed, calendar, polls, poll_public,
+statistics, available_years, calendar_feed, calendar, polls, poll_public, my_polls,
 auto_checkin, totp_checkin, station, regenerate_token, change_password, change_pin, export,
 import, import_logs, settings, upload-logo, attendance_list, activate_user, user_status,
 cleanup, my_data, my_open_items, session_info, version, update_check, ping — Details in `API.md`.
@@ -308,7 +308,7 @@ php tests/run.php worktime_api
 - Harness: `tests/lib/harness.php` (Assertions, Summary), `tests/lib/api.php` (HTTP-Aufrufe)
 - Suites in `tests/suites/`: api_selftest, assets, harness_selftest, migrations,
   worktime_api, worktime_unit, station_api, station_unit, open_items_unit, open_items_api,
-  open_items_frontend, polls_unit, polls_api, polls_frontend
+  open_items_frontend, polls_unit, polls_api, polls_frontend, my_polls_api, pwa_polls_frontend
 - Einzelprüfungen gegen die Datenbank: `tests/db/verify_*.php`
 - Die Suite `js_syntax` setzt **Node.js im PATH** voraus: Sie lässt jede `.js`-Datei unter
   `public/js`, `public/checkin` und `public/station` von Node parsen und schlägt ohne Node fehl.

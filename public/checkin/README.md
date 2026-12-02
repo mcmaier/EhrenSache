@@ -68,6 +68,10 @@ Sobald du dich im Web-Dashboard registriert hast und von einem Admin freigeschal
   korrigieren, vergessene Sitzungen nachtragen — beides geht erneut in die Freigabe
 - **Termine zu- und absagen**: Tab „Termine" mit Zusage, Unsicher, Absage und Bemerkung;
   erscheint nur, wenn es kommende Termine mit Rückmeldung gibt. Ohne Netz gesperrt
+- **Abstimmen über Terminvorschläge**: Im Tab „Termine“ steht der Abschnitt „Offene Abstimmungen“
+  (Zähler am Tab), wenn die Terminabstimmung eingeschaltet ist und es offene Abstimmungen der
+  eigenen Gruppen gibt. Die Stimme ersetzt eine frühere, auch über den öffentlichen Link
+  abgegebene; ohne Netz nur Ansicht im „Letzten Stand“. In der Demo gesperrt
 - **Offene Anträge** (nur Verwalter, nur mit eingeschalteter Anwesenheit): Im Tab „Liste“ schaltet
   ein Umschalter zwischen „Anwesenheit“ und „Offene Anträge (n)“ um. Die Ansicht zeigt alle
   offenen Entschuldigungen und Zeitanträge, geteilt in „Kommende Termine“ und „Vergangene
