@@ -45,6 +45,28 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Server, nicht den Countdown oben rechts. Nach einem langen Import konnte das Dashboard
   deshalb abmelden, obwohl die Sitzung noch lief. Sie setzen den Countdown jetzt ebenfalls
   zurück.
+- **Datenbanken in Standardeinstellung (MySQL 8, MariaDB mit `STRICT_TRANS_TABLES`).**
+  Terminarten und Gruppen ließen sich dort nicht anlegen bzw. speichern: Ein `false` aus
+  dem Formular kam als leere Zeichenkette in einer Zahlenspalte an (Fehler 1366). Alle
+  Verbindungen wandeln Wahrheitswerte jetzt an einer Stelle in 0 und 1
+  (`private/helpers/database.php`).
+- **Zeitzone der Datenbank.** Läuft der Datenbankserver in einer anderen Zeitzone als PHP
+  (bei Hostern oft UTC), rechneten Terminbeginn, Check-in-Fenster, Rückmeldefristen und die
+  Sperre der Station um Stunden versetzt. Jede Verbindung übernimmt jetzt die Zeitzone von
+  PHP. Bestehende Zeitstempel, die der Server früher in seiner eigenen Zeitzone geschrieben
+  hat, bleiben unverändert.
+- **MySQL 8: Anwesenheitsliste je Mitglied blieb leer.** Der Spaltenname `groups` ist dort
+  ein reserviertes Wort, die Abfrage brach ab. Die Suite `database_compat` wacht über
+  reservierte Wörter, die Umwandlung der Wahrheitswerte und die Zeitzone.
+- Die Neuinstallation unterstützt MySQL 8.4. Die erzeugte Spalte der
+  Arbeitszeittabelle verwendet unter MySQL `VIRTUAL` und unter MariaDB `STORED`,
+  damit der Fremdschlüssel mit `ON DELETE CASCADE` angelegt werden kann.
+- **Update unter MySQL: Migration 1.3.1 beschädigte die Arbeitszeittabelle.** Sie löschte
+  Unique-Index und Spalte `active_member` und scheiterte erst beim Neuanlegen als `STORED`
+  (Fehler 1215). Zurück blieb eine Tabelle ohne Schutz gegen zwei gleichzeitig laufende
+  Sitzungen eines Mitglieds. Unter MySQL lässt die Migration die Spalte jetzt `VIRTUAL`,
+  unter MariaDB stellt sie weiter auf `STORED` um. Die Suite `migration_1_3_1_db` führt
+  die Migration gegen die eingestellte Datenbank aus.
 
 ### Entfernt
 
