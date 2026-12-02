@@ -2303,6 +2303,14 @@ fehlendes `group_ids` lässt die Gruppenzuordnung stehen — ein leeres Array l�
 einschließlich 1.7.0 schrieb der Server alle Grundfelder bedingungslos und löste die Gruppen bei
 jedem `PUT` ohne `group_ids` (OI-54).
 
+**`group_ids` wird vorab geprüft (`POST` und `PUT`).** Jeder Eintrag muss eine positive Ganzzahl sein
+und eine vorhandene Gruppe benennen; Dubletten werden zusammengefasst. Sonst antwortet der Server
+`400 {"message": "Unbekannte Gruppe: 999"}` bzw. `400 {"message": "group_ids darf nur gültige
+Gruppen-IDs enthalten"}` und ändert nichts. Terminart, Standardmarkierung und Gruppenzuordnung werden
+in einer Transaktion geschrieben; ein Fehler dabei ergibt `500` ohne Rest. Bis einschließlich 1.23.1
+beantwortete der Server eine unbekannte Gruppe mit `200` und PHP-Fehlertext und ließ die Terminart
+ohne Zuordnung stehen.
+
 ---
 
 ## Terminrückmeldungen (appointment_responses)

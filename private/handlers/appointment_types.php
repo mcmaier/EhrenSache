@@ -9,6 +9,44 @@
  */
 
 // ============================================
+// Gruppen-IDs einer Terminart prüfen
+// ============================================
+/**
+ * Liefert die bereinigte Liste der Gruppen-IDs (ganzzahlig, ohne Dubletten)
+ * oder null, wenn group_ids nicht mitgeschickt wurde bzw. kein Array ist.
+ * Wirft InvalidArgumentException bei einem Wert, der keine positive Ganzzahl
+ * ist, oder einer Gruppe, die es nicht gibt. Ohne diese Vorabprüfung scheiterte
+ * der Insert in appointment_type_groups am Fremdschlüssel (1452) als ungefangene
+ * Exception: HTTP 200 mit PHP-Fehlertext, die Terminart blieb halb angelegt.
+ */
+function validatedTypeGroupIds($db, string $prefix, $data): ?array {
+    if (!isset($data->group_ids) || !is_array($data->group_ids)) {
+        return null;
+    }
+    $ids = [];
+    foreach ($data->group_ids as $raw) {
+        $valid = is_int($raw) || (is_string($raw) && ctype_digit($raw));
+        if (!$valid || (int) $raw < 1) {
+            throw new InvalidArgumentException("group_ids darf nur gültige Gruppen-IDs enthalten");
+        }
+        $ids[(int) $raw] = (int) $raw;
+    }
+    $ids = array_values($ids);
+    if ($ids === []) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $db->prepare("SELECT group_id FROM {$prefix}member_groups WHERE group_id IN ({$placeholders})");
+    $stmt->execute($ids);
+    $found = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    $missing = array_values(array_diff($ids, $found));
+    if ($missing !== []) {
+        throw new InvalidArgumentException("Unbekannte Gruppe: " . implode(', ', $missing));
+    }
+    return $ids;
+}
+
+// ============================================
 // APPOINTMENT_TYPES Controller
 // ============================================
 function handleAppointmentTypes($db, $database, $method, $id) {
@@ -73,42 +111,60 @@ function handleAppointmentTypes($db, $database, $method, $id) {
                 return;
             }
 
-            // Wenn is_default=true, setze alle anderen auf false
-            if(isset($data->is_default) && $data->is_default) {
-                $db->exec("UPDATE {$prefix}appointment_types SET is_default = 0");
+            try {
+                $groupIds = validatedTypeGroupIds($db, $prefix, $data);
+            } catch (InvalidArgumentException $e) {
+                http_response_code(400);
+                echo json_encode(["message" => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+                return;
             }
 
-            $stmt = $db->prepare("INSERT INTO {$prefix}appointment_types
-                                  (type_name, description, is_default, color,
-                                   responses_enabled, responses_names_visible,
-                                   responses_require_excuse, response_deadline_hours)
-                                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            if($stmt->execute([
-                $data->type_name,
-                $data->description ?? null,
-                $data->is_default ?? false,
-                $data->color ?? '#667eea',
-                $responseSettings['responses_enabled'],
-                $responseSettings['responses_names_visible'],
-                $responseSettings['responses_require_excuse'],
-                $responseSettings['response_deadline_hours'],
-            ])) {
+            // Terminart und Gruppenzuordnung gehören zusammen: scheitert eines,
+            // bleibt nichts zurück (auch is_default bleibt dann unverändert).
+            $db->beginTransaction();
+            try {
+                // Wenn is_default=true, setze alle anderen auf false
+                if(isset($data->is_default) && $data->is_default) {
+                    $db->exec("UPDATE {$prefix}appointment_types SET is_default = 0");
+                }
+
+                $stmt = $db->prepare("INSERT INTO {$prefix}appointment_types
+                                      (type_name, description, is_default, color,
+                                       responses_enabled, responses_names_visible,
+                                       responses_require_excuse, response_deadline_hours)
+                                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([
+                    $data->type_name,
+                    $data->description ?? null,
+                    $data->is_default ?? false,
+                    $data->color ?? '#667eea',
+                    $responseSettings['responses_enabled'],
+                    $responseSettings['responses_names_visible'],
+                    $responseSettings['responses_require_excuse'],
+                    $responseSettings['response_deadline_hours'],
+                ]);
                 $typeId = $db->lastInsertId();
-                
+
                 // Verknüpfe mit Gruppen
-                if(isset($data->group_ids) && is_array($data->group_ids)) {
+                if($groupIds) {
                     $linkStmt = $db->prepare("INSERT INTO {$prefix}appointment_type_groups (type_id, group_id) VALUES (?, ?)");
-                    foreach($data->group_ids as $groupId) {
+                    foreach($groupIds as $groupId) {
                         $linkStmt->execute([$typeId, $groupId]);
                     }
                 }
-                
-                http_response_code(201);
-                echo json_encode(["message" => "Type created", "id" => $typeId]);
-            } else {
+                $db->commit();
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                error_log('appointment_types POST: ' . $e->getMessage());
                 http_response_code(500);
                 echo json_encode(["message" => "Failed to create type"]);
+                return;
             }
+
+            http_response_code(201);
+            echo json_encode(["message" => "Type created", "id" => $typeId]);
             break;
             
         case 'PUT':
@@ -143,9 +199,12 @@ function handleAppointmentTypes($db, $database, $method, $id) {
                 return;
             }
 
-            // Wenn is_default=true, setze alle anderen auf false (außer dieser)
-            if(isset($data->is_default) && $data->is_default) {
-                $db->prepare("UPDATE {$prefix}appointment_types SET is_default = 0 WHERE type_id != ?")->execute([$id]);
+            try {
+                $groupIds = validatedTypeGroupIds($db, $prefix, $data);
+            } catch (InvalidArgumentException $e) {
+                http_response_code(400);
+                echo json_encode(["message" => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+                return;
             }
 
             // Nur schreiben, was mitgeschickt wurde (OI-54). Vorher schrieb das
@@ -181,27 +240,41 @@ function handleAppointmentTypes($db, $database, $method, $id) {
 
             $updateParams[] = $id;
 
-            $stmt = $db->prepare("UPDATE {$prefix}appointment_types
-                                  SET " . implode(', ', $updateFields) . "
-                                  WHERE type_id = ?");
-            if($stmt->execute($updateParams)) {
+            $db->beginTransaction();
+            try {
+                // Wenn is_default=true, setze alle anderen auf false (außer dieser)
+                if(isset($data->is_default) && $data->is_default) {
+                    $db->prepare("UPDATE {$prefix}appointment_types SET is_default = 0 WHERE type_id != ?")->execute([$id]);
+                }
+
+                $stmt = $db->prepare("UPDATE {$prefix}appointment_types
+                                      SET " . implode(', ', $updateFields) . "
+                                      WHERE type_id = ?");
+                $stmt->execute($updateParams);
+
                 // Gruppen-Verknuepfungen: fehlendes Feld laesst sie unangetastet.
                 // Das DELETE lief frueher bedingungslos -- ein PUT ohne
                 // group_ids loeste damit still alle Gruppen.
-                if(isset($data->group_ids) && is_array($data->group_ids)) {
+                if($groupIds !== null) {
                     $db->prepare("DELETE FROM {$prefix}appointment_type_groups WHERE type_id = ?")->execute([$id]);
 
                     $linkStmt = $db->prepare("INSERT INTO {$prefix}appointment_type_groups (type_id, group_id) VALUES (?, ?)");
-                    foreach($data->group_ids as $groupId) {
+                    foreach($groupIds as $groupId) {
                         $linkStmt->execute([$id, $groupId]);
                     }
                 }
-                
-                echo json_encode(["message" => "Type updated"]);
-            } else {
+                $db->commit();
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                error_log('appointment_types PUT: ' . $e->getMessage());
                 http_response_code(500);
                 echo json_encode(["message" => "Failed to update type"]);
+                return;
             }
+
+            echo json_encode(["message" => "Type updated"]);
             break;
             
         case 'DELETE':
