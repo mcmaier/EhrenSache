@@ -49,9 +49,11 @@ test('Abstimmungsseite: Branding ueber theme.js, Logo und Vereinsname im Markup'
 
 test('Abstimmungsseite: Seitentitel mit Abstimmungstitel nach dem Laden von theme.js', function () use ($plRoot) {
     $js = (string) sourceCode($plRoot . '/public/js/poll_public.js');
-    assertTrue(str_contains($js, "import './theme.js';"), 'poll_public.js wartet nicht auf theme.js');
-    assertSame(1, preg_match('/document\.title\s*=\s*orgName\s*\?\s*poll\.title/', $js),
-        'Seitentitel enthaelt nicht den Abstimmungstitel');
+    assertSame(0, preg_match('/^import\s[^;]*theme\.js/m', $js), 'theme.js darf nicht statisch importiert werden (Top-Level-await blockiert die Abstimmung)');
+    assertTrue(str_contains($js, "const themeReady = import('./theme.js').catch(() => {});"), 'dynamischer Import von theme.js fehlt');
+    assertSame(0, preg_match('/await\s+themeReady/', $js), 'die Abstimmung darf nicht auf theme.js warten');
+    assertSame(1, preg_match('/themeReady\.then\(\(\) => \{[^}]*document\.title\s*=\s*orgName\s*\?\s*poll\.title/s', $js),
+        'Seitentitel wird nicht erst nach theme.js gesetzt');
 });
 
 test('Abstimmungsseite: Token aus location.hash, nicht aus der Query', function () use ($plRoot) {
