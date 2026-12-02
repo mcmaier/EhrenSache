@@ -11,6 +11,15 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Geändert
 
+- **Abstimmung: Übersicht der Zusagen auf einen Blick.** Die Auswertung zeigt zuerst eine Matrix
+  Terminvorschlag × Spalte mit den Zusagen; der beste Wert je Spalte ist hervorgehoben, bei
+  Gleichstand alle gleich guten (nie eine 0, für Screenreader zusätzlich als Text). Bei „Je
+  Gruppe“ sind die Spalten die Gruppen bzw. Register. Bei „Gemeinsam“ steht vorn die Spalte
+  „Gesamt“ (jedes Mitglied einmal), dahinter folgen die Abschnitte der gewählten Gliederung
+  (Gruppe, Register); bei „Alphabetisch“ bleibt nur „Gesamt“. Die einzelnen Stimmen stehen
+  darunter und sind je Abschnitt bzw. Gruppe zugeklappt, „Alle aufklappen“ öffnet sie. Nur
+  Dashboard, keine Änderung an API und Datenbank. Vorlage war die Auswertung aus PR 13.
+
 - **Demo: Terminabstimmung vorzeigbar (FI-26).** Der Demo-Generator schaltet `polls_enabled` ein
   (legt die Zeile an, falls die Migration sie nicht angelegt hat) und schreibt drei Beispiele
   relativ zum Laufdatum: eine laufende gemeinsame Abstimmung mit Stimmenstand, eine laufende
