@@ -37,6 +37,14 @@ function formatWhen(dateStr, timeStr = '') {
     return time ? `${day} ${time}` : day;
 }
 
+/** 'YYYY-MM-DD HH:MM:SS' in UTC (Ablauf einer Abstimmung) -> lokale Anzeige wie formatWhen(). */
+function formatUtc(utcStr) {
+    const d = new Date(String(utcStr).replace(' ', 'T') + 'Z');
+    if (isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return formatWhen(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`);
+}
+
 function formatMinutes(minutes) {
     const m = Number(minutes) || 0;
     return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`;
@@ -55,6 +63,14 @@ function itemHtml(item) {
             <span class="open-item__title">${escapeHtml(item.title)} · ${formatWhen(item.date, item.start_time)}</span>
             <span class="open-item__meta">Rückmeldung bis ${formatWhen(dDate, dTime)}</span>
         </button>`;
+    }
+    if (item.kind === 'poll') {
+        // Abstimmen geht nur in der Check-in-App: Hinweis ohne Aktion.
+        const group = item.group_name ? ` · ${escapeHtml(item.group_name)}` : '';
+        return `<div class="open-item" data-kind="poll">
+            <span class="open-item__title">Abstimmung · ${escapeHtml(item.title)}${group}</span>
+            <span class="open-item__meta">In der Check-in-App abstimmen · bis ${formatUtc(item.expires_at)}</span>
+        </div>`;
     }
     if (item.kind === 'exception') {
         const label = item.exception_type === 'absence' ? 'Entschuldigung' : 'Zeitkorrektur';
@@ -77,6 +93,7 @@ function goToSection(section) {
 function onListClick(event) {
     const btn = event.target.closest('.open-item');
     if (!btn) return;
+    if (btn.dataset.kind === 'poll') return; // nur Hinweis, keine Aktion
     if (btn.dataset.kind === 'response') {
         openResponsesModal(Number(btn.dataset.appointmentId));
     } else if (btn.dataset.kind === 'exception') {

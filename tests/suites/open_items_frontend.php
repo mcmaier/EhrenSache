@@ -177,3 +177,14 @@ test('Offene Punkte: Datum traegt das Jahr, wenn es nicht das laufende ist', fun
             "{$funktion}() vergleicht das Jahr nicht");
     }
 });
+
+test('Dashboard: Abstimmung zeigt Hinweis auf die Check-in-App, maskiert und ohne Aktion', function () use ($root) {
+    $module = (string) sourceCode($root . '/public/js/modules/open_items.js');
+    assertTrue(str_contains($module, "item.kind === 'poll'"), 'open_items.js kennt die Art poll nicht');
+    assertTrue(str_contains($module, 'In der Check-in-App abstimmen'), 'Hinweistext fehlt');
+    assertTrue(str_contains($module, 'escapeHtml(item.group_name)'), 'Gruppenname wird nicht maskiert');
+    assertTrue(str_contains($module, 'data-kind="poll"'), 'data-kind="poll" fehlt');
+    $start = (int) strpos($module, "item.kind === 'poll'");
+    $block = substr($module, $start, (int) strpos($module, "item.kind === 'exception'", $start) - $start);
+    assertTrue($block !== '' && !str_contains($block, '<button'), 'Abstimmungspunkt darf keinen Knopf tragen');
+});

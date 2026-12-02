@@ -19,6 +19,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../../private/helpers/config_reader.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -309,4 +310,120 @@ test('my_open_items: ohne Mitglied 200 mit member:false (statisch)', function ()
     $branch = substr($src, $start, (int) strpos($src, 'return;', $start) - $start);
     assertTrue(str_contains($branch, "'member' => false"), 'Ohne Mitglied fehlt member:false');
     assertTrue(!str_contains($branch, 'http_response_code'), 'Ohne Mitglied darf kein Fehlerstatus gesetzt werden');
+});
+
+// --- Abstimmungen (FI-26) ---------------------------------------------------
+
+function oiPollSetting(string $value): string
+{
+    $res = apiRequest('GET', 'settings', ['token' => apiToken('admin')]);
+    assertStatus(200, $res);
+    $old = '0';
+    foreach ($res['body']['settings'] as $row) {
+        if ($row['setting_key'] === 'polls_enabled') {
+            $old = (string) $row['setting_value'];
+        }
+    }
+    assertStatus(200, apiRequest('PUT', 'settings', ['token' => apiToken('admin'),
+        'body' => ['setting_key' => 'polls_enabled', 'setting_value' => $value]]));
+
+    return $old;
+}
+
+/** Fuehrt $fn mit Welt, zweiter Gruppe und Anlegefunktion fuer Abstimmungen aus; Schalter an, danach zurueck. */
+function oiWithPolls(callable $fn): void
+{
+    $memberId = apiMemberId('user');
+    assertTrue($memberId !== null, 'Testkonto user braucht ein verknuepftes Mitglied');
+    $original = oiMemberGroups($memberId);
+    $world    = oiWorld([]);
+    $g2       = oiCreate('member_groups', ['group_name' => 'OI2 ' . uniqid()]);
+    $pollIds  = [];
+    $old      = oiPollSetting('1');
+    try {
+        oiSetMemberGroups($memberId, array_values(array_unique(array_merge($original, [$world['group'], $g2]))));
+        $create = static function (array $over) use (&$pollIds, $world): int {
+            $res = apiRequest('POST', 'polls', ['token' => apiToken('admin'), 'body' => array_merge([
+                'title' => 'OI-Abstimmung', 'description' => 'x',
+                'options' => [['date' => '2031-06-14', 'start_time' => '19:30', 'end_time' => '21:00'],
+                              ['date' => '2031-06-12', 'start_time' => null, 'end_time' => null]],
+                'mode' => 'joint', 'type_id' => $world['type'], 'visibility' => 'none',
+            ], $over)]);
+            assertStatus(201, $res);
+            $pollIds[] = (int) $res['body']['id'];
+
+            return (int) $res['body']['id'];
+        };
+        $fn($world, $g2, $create);
+    } finally {
+        $cfg = configWithDefaults(readConfigFile(__DIR__ . '/../../private/config/config.php'))['db'];
+        $pdo = new PDO('mysql:host=' . $cfg['host'] . ';dbname=' . $cfg['name'] . ';charset=utf8mb4',
+            $cfg['user'], $cfg['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        foreach ($pollIds as $id) {
+            $pdo->prepare('DELETE FROM ' . $cfg['prefix'] . 'polls WHERE poll_id = ?')->execute([$id]);
+        }
+        oiPollSetting($old);
+        oiSetMemberGroups($memberId, $original);
+        oiDelete('member_groups', $g2);
+        oiDropWorld($world);
+    }
+}
+
+/** @return list<array> Punkte der Art poll zu einer Abstimmung */
+function oiPollItems(int $pollId): array
+{
+    return array_values(array_filter(oiItems()['items'],
+        static fn (array $i): bool => $i['kind'] === 'poll' && (int) $i['poll_id'] === $pollId));
+}
+
+test('my_open_items: offene Abstimmung ohne Stimme ist ein Punkt, nach der Stimme nicht mehr', function () {
+    oiWithPolls(function (array $world, int $g2, callable $create) {
+        $before = oiItems()['counts']['open'];
+        $pollId = $create(['title' => 'Probenwochenende']);
+        $body   = oiItems();
+        $items  = oiPollItems($pollId);
+        assertSame(1, count($items));
+        assertSame('open', $items[0]['state']);
+        assertSame('Probenwochenende', $items[0]['title']);
+        assertSame(null, $items[0]['group_id']);
+        assertSame(null, $items[0]['group_name']);
+        assertTrue(!empty($items[0]['expires_at']), 'expires_at fehlt');
+        assertSame($before + 1, $body['counts']['open']);
+
+        $list = apiRequest('GET', 'my_polls', ['token' => apiToken('user')])['body']['data'];
+        $mine = array_values(array_filter($list, static fn ($e) => $e['poll_id'] === $pollId))[0];
+        assertStatus(201, apiRequest('POST', 'my_polls', ['token' => apiToken('user'), 'body' => [
+            'poll_id' => $pollId, 'group_id' => null, 'revision' => $mine['revision'],
+            'choices' => [$mine['options'][0]['option_id']],
+        ]]));
+        assertSame([], oiPollItems($pollId));
+        assertSame($before, oiItems()['counts']['open']);
+    });
+});
+
+test('my_open_items: per_group in zwei Gruppen ergibt zwei Punkte', function () {
+    oiWithPolls(function (array $world, int $g2, callable $create) {
+        $before = oiItems()['counts']['open'];
+        $pollId = $create(['mode' => 'per_group', 'type_id' => null, 'group_ids' => [$world['group'], $g2]]);
+        $items  = oiPollItems($pollId);
+        assertSame(2, count($items));
+        $ids = array_map(static fn ($i) => $i['group_id'], $items);
+        sort($ids);
+        $want = [$world['group'], $g2];
+        sort($want);
+        assertSame($want, $ids);
+        foreach ($items as $i) {
+            assertTrue(is_string($i['group_name']) && $i['group_name'] !== '', 'group_name fehlt');
+        }
+        assertSame($before + 2, oiItems()['counts']['open']);
+    });
+});
+
+test('my_open_items: Schalter polls_enabled aus liefert keine Abstimmungspunkte', function () {
+    oiWithPolls(function (array $world, int $g2, callable $create) {
+        $pollId = $create([]);
+        assertSame(1, count(oiPollItems($pollId)));
+        oiPollSetting('0');
+        assertSame([], oiPollItems($pollId));
+    });
 });

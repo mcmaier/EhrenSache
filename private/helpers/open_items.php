@@ -20,6 +20,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/responses.php';
+require_once __DIR__ . '/polls.php';
 
 /** Wie lange eine Ablehnung in der Uebersicht bleibt, ab Entscheidung. */
 const OPEN_ITEMS_REJECTED_DAYS = 14;
@@ -81,6 +82,9 @@ function openItemsSort(array $items): array
     $key = static function (array $i): string {
         if ($i['kind'] === 'response') {
             return (string) $i['deadline'];
+        }
+        if ($i['kind'] === 'poll') {
+            return (string) $i['expires_at'];
         }
         if ($i['state'] === 'pending') {
             return $i['kind'] === 'work_session'
@@ -234,6 +238,26 @@ function openItemsForMember($db, $database, int $memberId, string $now): array
                 $item['decided_at'] = $s['approved_at'];
             }
             $items[] = $item;
+        }
+    }
+
+    // --- Abstimmungen (FI-26), nur wenn eingeschaltet ----------------------
+    // Je Eintrag ohne eigene Stimme ein Punkt (bei per_group je Gruppe). Nur die
+    // Zahl und der Hinweis -- abstimmen laeuft in der Check-in-App ueber my_polls.
+    if (isFeatureEnabled($db, $database, 'polls')) {
+        foreach (pollsOpenForMember($db, $database, $memberId) as $e) {
+            if ($e['my_choices'] !== null) {
+                continue;
+            }
+            $items[] = [
+                'kind'       => 'poll',
+                'state'      => 'open',
+                'poll_id'    => $e['poll_id'],
+                'group_id'   => $e['group_id'],
+                'title'      => $e['title'],
+                'group_name' => $e['group_name'],
+                'expires_at' => $e['expires_at'],
+            ];
         }
     }
 
