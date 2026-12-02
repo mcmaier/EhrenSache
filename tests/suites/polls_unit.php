@@ -340,3 +340,72 @@ test('pollGroupLabel: Untergruppen-Bezeichnung nur, wenn alle Gruppen Untergrupp
     assertSame('Gruppe', pollGroupLabel([false], 'Register'));
     assertSame('Gruppe', pollGroupLabel([], 'Register'));
 });
+
+// ---- Gemeinsame Stimmabgabe (Mitglieder in der Check-in-App) -----------------
+
+test('pollCastVote ersetzt eine Stimme und liefert Zahlen nur bei counts', function () {
+    $world  = pollsUWorld();
+    $pdo    = puDb();
+    $db     = pollsUDatabase();
+    $prefix = $db->table('');
+    $pollId = 0;
+    try {
+        $pdo->prepare("INSERT INTO {$prefix}polls (token, title, mode, visibility, expires_at, status, created_at)
+                       VALUES (?, 'PU Stimme', 'joint', 'counts', ?, 'open', ?)")
+            ->execute([pollNewToken(), gmdate('Y-m-d H:i:s', time() + 86400), gmdate('Y-m-d H:i:s')]);
+        $pollId = (int) $pdo->lastInsertId();
+        $ins = $pdo->prepare("INSERT INTO {$prefix}poll_options (poll_id, option_date, sort_order) VALUES (?, ?, ?)");
+        foreach ([1, 2, 3] as $i) {
+            $ins->execute([$pollId, date('Y-m-d', strtotime("+{$i} month")), $i]);
+        }
+        $pdo->prepare("INSERT INTO {$prefix}poll_groups (poll_id, group_id, group_name) VALUES (?, ?, 'PU')")
+            ->execute([$pollId, $world['group']]);
+
+        $cast = function (array $choices) use ($pdo, $db, $pollId, $world): array {
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare('SELECT * FROM ' . $db->table('polls') . ' WHERE poll_id = ? FOR UPDATE');
+                $stmt->execute([$pollId]);
+                $poll    = $stmt->fetch(PDO::FETCH_ASSOC);
+                $options = pollLoadOptions($pdo, $db, $pollId);
+                $res     = pollCastVote($pdo, $db, $poll, $options, $world['member'], $world['group'], $choices);
+                $pdo->commit();
+
+                return [$res, array_column($options, 'id')];
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
+        };
+
+        [, $ids] = $cast([]);
+        [$first] = $cast([$ids[0], $ids[1]]);
+        assertSame(true, $first['ok']);
+        [$second, ] = $cast([$ids[2]]);
+        assertSame(true, $second['ok']);
+        assertSame([$ids[0] => 0, $ids[1] => 0, $ids[2] => 1], $second['counts'], 'Zahlen nach der Ersetzung');
+
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM {$prefix}poll_votes WHERE poll_id = ? AND member_id = ?");
+        $stmt->execute([$pollId, $world['member']]);
+        assertSame(1, (int) $stmt->fetchColumn(), 'genau eine Stimmzeile');
+        $stmt = $pdo->prepare("SELECT c.option_id FROM {$prefix}poll_vote_choices c
+                               JOIN {$prefix}poll_votes v ON v.vote_id = c.vote_id WHERE v.poll_id = ?");
+        $stmt->execute([$pollId]);
+        assertSame([$ids[2]], array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)), 'Kreuze = zweiter Aufruf');
+
+        $bad = $cast([999999999]);
+        assertSame(false, $bad[0]['ok']);
+        assertSame(400, $bad[0]['status']);
+        assertSame('Bitte prüfe deine Terminauswahl.', $bad[0]['message']);
+
+        $pdo->prepare("UPDATE {$prefix}polls SET visibility = 'none' WHERE poll_id = ?")->execute([$pollId]);
+        [$hidden] = $cast([$ids[0]]);
+        assertSame(true, $hidden['ok']);
+        assertSame(null, $hidden['counts'], 'ohne counts keine Zahlen');
+    } finally {
+        if ($pollId) {
+            $pdo->prepare("DELETE FROM {$prefix}polls WHERE poll_id = ?")->execute([$pollId]);
+        }
+        pollsUDropWorld($world);
+    }
+});

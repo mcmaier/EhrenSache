@@ -326,3 +326,86 @@ function pollSplitExpected(array $choosers, array $expectedRows): array
 
     return [$yes, $not];
 }
+
+/** Wahlen: Liste verschiedener ids aus $optionIds (leer erlaubt), sonst null. */
+function pollChoicesFrom($input, array $optionIds): ?array
+{
+    if (!is_array($input) || !array_is_list($input) || count($input) > POLL_MAX_OPTIONS) {
+        return null;
+    }
+    $choices = [];
+    foreach ($input as $id) {
+        if (!is_int($id) || !in_array($id, $optionIds, true) || isset($choices[$id])) {
+            return null;
+        }
+        $choices[$id] = $id;
+    }
+
+    return array_values($choices);
+}
+
+/** Stimmen je Vorschlag im Geltungsbereich: {option_id: n}. */
+function pollVoteCounts(PDO $db, string $prefix, int $pollId, int $scope, array $optionIds): array
+{
+    $counts = array_fill_keys($optionIds, 0);
+    $stmt = $db->prepare("SELECT c.option_id, COUNT(*) AS n
+                          FROM {$prefix}poll_votes v
+                          JOIN {$prefix}poll_vote_choices c ON c.vote_id = v.vote_id
+                          WHERE v.poll_id = ? AND v.scope_group_id = ?
+                          GROUP BY c.option_id");
+    $stmt->execute([$pollId, $scope]);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $counts[(int) $row['option_id']] = (int) $row['n'];
+    }
+
+    return $counts;
+}
+
+/**
+ * Stimme eines Mitglieds speichern oder ersetzen. Gemeinsam für die öffentliche Seite
+ * und die Check-in-App. Läuft in der Transaktion des Aufrufers, in der die
+ * Abstimmungszeile gesperrt ist; Zustand und Revision prüft der Aufrufer. Kein Commit,
+ * kein Rollback, keine Ausgabe.
+ *
+ * @param Database $database
+ * @param int $groupId Gruppe, die in der Stimme gespeichert wird (bei per_group zugleich der Geltungsbereich)
+ * @param mixed $choicesInput Liste von Vorschlags-ids
+ * @return array{ok: true, counts: ?array}|array{ok: false, status: int, message: string}
+ */
+function pollCastVote(PDO $db, $database, array $poll, array $options, int $memberId, int $groupId, $choicesInput): array
+{
+    $prefix    = $database->table('');
+    $pollId    = (int) $poll['poll_id'];
+    $optionIds = array_column($options, 'id');
+
+    $choices = pollChoicesFrom($choicesInput, $optionIds);
+    if ($choices === null) {
+        return ['ok' => false, 'status' => 400, 'message' => 'Bitte prüfe deine Terminauswahl.'];
+    }
+
+    $scope = $poll['mode'] === 'per_group' ? $groupId : 0;
+    $find  = $db->prepare("SELECT vote_id FROM {$prefix}poll_votes
+                           WHERE poll_id = ? AND member_id = ? AND scope_group_id = ? FOR UPDATE");
+    $find->execute([$pollId, $memberId, $scope]);
+    $voteId = $find->fetchColumn();
+    if ($voteId === false) {
+        $db->prepare("INSERT INTO {$prefix}poll_votes (poll_id, member_id, group_id, scope_group_id, updated_at)
+                      VALUES (?, ?, ?, ?, ?)")
+           ->execute([$pollId, $memberId, $groupId, $scope, gmdate('Y-m-d H:i:s')]);
+        $voteId = (int) $db->lastInsertId();
+    } else {
+        $voteId = (int) $voteId;
+        $db->prepare("UPDATE {$prefix}poll_votes SET group_id = ?, updated_at = ? WHERE vote_id = ?")
+           ->execute([$groupId, gmdate('Y-m-d H:i:s'), $voteId]);
+        $db->prepare("DELETE FROM {$prefix}poll_vote_choices WHERE vote_id = ?")->execute([$voteId]);
+    }
+    $insert = $db->prepare("INSERT INTO {$prefix}poll_vote_choices (vote_id, option_id) VALUES (?, ?)");
+    foreach ($choices as $optionId) {
+        $insert->execute([$voteId, $optionId]);
+    }
+
+    return [
+        'ok'     => true,
+        'counts' => $poll['visibility'] === 'counts' ? pollVoteCounts($db, $prefix, $pollId, $scope, $optionIds) : null,
+    ];
+}
