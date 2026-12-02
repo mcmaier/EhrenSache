@@ -4206,7 +4206,7 @@ Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
         "mode": "joint",
         "status": "open",
         "state": "open",
-        "expires_at": "2031-06-14 22:00:00",
+        "expires_at": "2031-06-11 22:00:00",
         "created_at": "2026-12-01 09:15:00",
         "creator_name": "Erika Muster",
         "votes": 12
@@ -4239,7 +4239,9 @@ sortiert, `is_subgroup` markiert Untergruppen (z. B. Register) für die getrennt
     "type_id": 2,
     "visibility": "none",
     "token": "3f2a…e9",
-    "expires_at": "2031-06-14 22:00:00",
+    "expires_at": "2031-06-11 22:00:00",
+    "deadline": "2031-06-12 00:00",
+    "deadline_is_default": true,
     "status": "open",
     "revision": "9c1b…d4",
     "state": "open",
@@ -4269,7 +4271,10 @@ sortiert, `is_subgroup` markiert Untergruppen (z. B. Register) für die getrennt
 }
 ```
 
-`token` ist der Zugang der öffentlichen Seite (32 Hex-Zeichen). `groups[].members` sind die heute
+`token` ist der Zugang der öffentlichen Seite (32 Hex-Zeichen). `deadline` ist die Frist in
+Ortszeit (Europe/Berlin, `JJJJ-MM-TT HH:MM`, dieselbe Zeit wie `expires_at`), `deadline_is_default`
+sagt, ob sie der Standard ist (dann folgt sie beim Bearbeiten den Vorschlägen) oder gewählt wurde.
+`groups[].members` sind die heute
 zugeordneten, aktiven Mitglieder der Gruppe; `choices` ist die Liste der angekreuzten
 `option_id`, `null` heißt: keine Stimme (`[]` = abgestimmt, aber nichts angekreuzt). Die
 Gruppenbezeichnung ist die beim Anlegen eingefrorene. `appointments` nennt die beim Abschluss
@@ -4305,20 +4310,38 @@ Vorschlägen und Gruppen.
 | `type_id` | bei `joint` Pflicht; Terminart ohne Gruppen `400` |
 | `group_ids` | bei `per_group` Pflicht, mindestens eine vorhandene Gruppe |
 | `visibility` | `none` (Standard) oder `counts` (öffentliche Seite zeigt Zahlen) |
+| `deadline` | optional: Frist zum Abstimmen als `JJJJ-MM-TT HH:MM` (`T` statt Leerzeichen geht auch), Ortszeit Europe/Berlin. Muss in der Zukunft liegen und darf nicht nach dem ersten Vorschlag liegen (Beginn, ohne Uhrzeit Ende des Tages). Fehlt sie oder ist sie leer (`null`, `""`): Standard |
 
-Antwort `201`: `{"success": true, "id": 7, "token": "3f2a…e9"}`. Der Ablauf ist Mitternacht
-(Europe/Berlin) nach dem letzten Vorschlagstag. `400` bei jeder Verletzung, mit deutscher
-Meldung.
+Antwort `201`: `{"success": true, "id": 7, "token": "3f2a…e9"}`. **Standardfrist** ist Mitternacht
+(Europe/Berlin) zu Beginn des ersten Vorschlagstages, also das Ende des Vortags. Liegt die schon
+hinter uns (erster Vorschlag heute), gilt der Beginn des ersten Vorschlags, ohne Uhrzeit das Ende
+dieses Tages. Liegt auch das in der Vergangenheit, `400`. Bis 1.24.0 war der Ablauf Mitternacht nach
+dem **letzten** Vorschlagstag; bestehende Abstimmungen behalten ihren Wert. `400` bei jeder
+Verletzung, mit deutscher Meldung.
 
 ### Abstimmung bearbeiten
 
 `PUT ?resource=polls&id=7` — Rumpf wie beim Anlegen **plus** `revision` aus dem Abruf.
 Antwort `200 {"success": true}`; Token und Link bleiben. Ersetzt Vorschläge und Gruppen.
 
-- `400` ohne `revision` oder bei ungültigen Angaben
+- `400` ohne `revision` oder bei ungültigen Angaben (auch `deadline`; ohne `deadline` wird die Standardfrist nach den neuen Vorschlägen neu berechnet)
 - `409` mit `code: "POLL_LOCKED"`, sobald eine Stimme vorliegt oder die Abstimmung abgeschlossen ist
 - `409` mit `code: "REVISION_MISMATCH"` und `reload: true`, wenn sie sich inzwischen geändert hat
 - `404` bei unbekannter id
+
+### Frist ändern
+
+`POST ?resource=polls&id=7` mit `{"action": "deadline", "deadline": "2031-06-12 12:00"}`
+
+Ändert nur die Frist, **auch nach der ersten Stimme** (Verlängern, Verkürzen) — im Gegensatz zu
+`PUT`, das dann `POLL_LOCKED` meldet. Die `revision` bleibt gleich, wartende Abstimmende müssen
+nichts neu laden. Regeln und Standard wie beim Anlegen; `deadline` leer oder `null` setzt auf den
+Standard zurück. Eine beendete, noch nicht abgeschlossene Abstimmung ist mit einer Frist in der
+Zukunft wieder offen.
+
+Antwort `200`: `{"success": true, "expires_at": "2031-06-12 10:00:00"}` (UTC).
+`400` bei ungültiger Frist, `409` mit `code: "POLL_CLOSED"` bei abgeschlossener Abstimmung,
+`404` bei unbekannter id.
 
 ### Abstimmung löschen
 

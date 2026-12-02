@@ -31,8 +31,8 @@ require_once __DIR__ . '/../helpers/station.php';
 // erzeugte Serie sich dort wie eine angelegte verhält (Fortsetzen, Split).
 require_once __DIR__ . '/../helpers/recurrence.php';
 require_once __DIR__ . '/../helpers/holidays.php';
-// pollExpiry() rechnet das Ablaufdatum einer Abstimmung wie die Anwendung (Mitternacht
-// nach dem letzten Vorschlag, Europe/Berlin), ohne Datenbank und ohne Uhr.
+// pollDefaultExpiry() rechnet das Ablaufdatum einer Abstimmung wie die Anwendung (Mitternacht
+// zu Beginn des ersten Vorschlagstages, Europe/Berlin), ohne Datenbank und ohne Uhr.
 require_once __DIR__ . '/../helpers/polls.php';
 
 /**
@@ -1489,8 +1489,10 @@ function buildPolls(
         $polls[] = [
             'poll_id' => $pollId, 'token' => $token, 'title' => $def['title'], 'description' => $def['description'],
             'mode' => $def['mode'], 'type_id' => $def['type_id'], 'visibility' => $def['visibility'],
-            'expires_at' => pollExpiry(array_map(static fn (array $o): array => ['date' => $o['option_date']], $optionRows))
-                ->format('Y-m-d H:i:s'),
+            'expires_at' => pollDefaultExpiry(
+                array_map(static fn (array $o): array => ['date' => $o['option_date']], $optionRows),
+                new DateTimeImmutable('@0')   // ohne Uhr: immer der reine Standard
+            )->format('Y-m-d H:i:s'),
             'status' => $def['status'], 'created_by' => 1, 'created_at' => $stamp($def['created']),
             'closed_at' => $def['closed'] !== null ? $stamp($def['closed']) : null,
         ];

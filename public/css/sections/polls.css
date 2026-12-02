@@ -15,6 +15,7 @@
 
 #abstimmungen [hidden],
 #pollModal [hidden],
+#pollDeadlineModal [hidden],
 #pollCloseModal [hidden] {
     display: none;
 }

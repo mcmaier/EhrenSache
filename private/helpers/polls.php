@@ -94,13 +94,95 @@ function pollNormalizeOptions($input): array
     return array_values($options);
 }
 
-/** Ablauf: Mitternacht Europe/Berlin nach dem letzten Vorschlagstag, in UTC. */
-function pollExpiry(array $options): DateTimeImmutable
+/** Der früheste Vorschlag (Tag, bei gleichem Tag der ohne Uhrzeit zuerst), wie sortiert gespeichert. */
+function pollFirstOption(array $options): array
 {
-    $lastDate = max(array_map(static fn(array $option): string => $option['date'], $options));
-    $midnight = new DateTimeImmutable($lastDate . ' 00:00:00', new DateTimeZone(POLL_TIMEZONE));
+    $first = null;
+    foreach ($options as $option) {
+        $key = $option['date'] . ' ' . ($option['start_time'] ?? '');
+        if ($first === null || $key < $first[0]) {
+            $first = [$key, $option];
+        }
+    }
 
-    return $midnight->modify('+1 day')->setTimezone(new DateTimeZone('UTC'));
+    return $first[1];
+}
+
+/** Spätester Zeitpunkt der Frist: Beginn des ersten Vorschlags, ohne Uhrzeit das Ende seines Tages. */
+function pollDeadlineLimit(array $options): DateTimeImmutable
+{
+    $first = pollFirstOption($options);
+    $tz    = new DateTimeZone(POLL_TIMEZONE);
+    $limit = $first['start_time'] !== null && $first['start_time'] !== ''
+        ? new DateTimeImmutable($first['date'] . ' ' . $first['start_time'] . ':00', $tz)
+        : (new DateTimeImmutable($first['date'] . ' 00:00:00', $tz))->modify('+1 day');
+
+    return $limit->setTimezone(new DateTimeZone('UTC'));
+}
+
+/**
+ * Standardfrist: Mitternacht Europe/Berlin zu Beginn des ersten Vorschlagstages, in UTC.
+ * Ist die schon vorbei (erster Vorschlag heute), gilt die Grenze aus pollDeadlineLimit().
+ * Null, wenn auch die vorbei ist.
+ */
+function pollDefaultExpiry(array $options, DateTimeImmutable $nowUtc): ?DateTimeImmutable
+{
+    $first    = pollFirstOption($options);
+    $midnight = (new DateTimeImmutable($first['date'] . ' 00:00:00', new DateTimeZone(POLL_TIMEZONE)))
+        ->setTimezone(new DateTimeZone('UTC'));
+    if ($midnight > $nowUtc) {
+        return $midnight;
+    }
+    $limit = pollDeadlineLimit($options);
+
+    return $limit > $nowUtc ? $limit : null;
+}
+
+/** Frist aus der Eingabe "JJJJ-MM-TT HH:MM" (Europe/Berlin) oder "JJJJ-MM-TTTHH:MM"; null bei leer. */
+function pollParseDeadline($raw): ?DateTimeImmutable
+{
+    if ($raw === null || $raw === '') {
+        return null;
+    }
+    if (!is_string($raw) || !preg_match('/^(\d{4}-\d{2}-\d{2})[ T]([01]\d|2[0-3]):([0-5]\d)$/D', $raw, $m)
+        || !pollValidDate($m[1])) {
+        throw new InvalidArgumentException('Bitte gib die Frist als Datum mit Uhrzeit an.');
+    }
+
+    return (new DateTimeImmutable($m[1] . ' ' . $m[2] . ':' . $m[3] . ':00', new DateTimeZone(POLL_TIMEZONE)))
+        ->setTimezone(new DateTimeZone('UTC'));
+}
+
+/**
+ * Ablauf der Abstimmung: die gewünschte Frist, sonst der Standard. Eine gewünschte
+ * Frist muss in der Zukunft und darf nicht nach dem ersten Vorschlag liegen.
+ */
+function pollResolveExpiry(array $options, $rawDeadline, DateTimeImmutable $nowUtc): DateTimeImmutable
+{
+    $deadline = pollParseDeadline($rawDeadline);
+    if ($deadline === null) {
+        $default = pollDefaultExpiry($options, $nowUtc);
+        if ($default === null) {
+            throw new InvalidArgumentException('Der erste Terminvorschlag liegt schon in der Vergangenheit.');
+        }
+
+        return $default;
+    }
+    if ($deadline <= $nowUtc) {
+        throw new InvalidArgumentException('Die Frist muss in der Zukunft liegen.');
+    }
+    if ($deadline > pollDeadlineLimit($options)) {
+        throw new InvalidArgumentException('Die Frist darf nicht nach dem ersten Terminvorschlag liegen.');
+    }
+
+    return $deadline;
+}
+
+/** Frist für die Oberfläche: "JJJJ-MM-TT HH:MM" in Europe/Berlin. */
+function pollDeadlineLocal(string $expiresAtUtc): string
+{
+    return (new DateTimeImmutable($expiresAtUtc, new DateTimeZone('UTC')))
+        ->setTimezone(new DateTimeZone(POLL_TIMEZONE))->format('Y-m-d H:i');
 }
 
 /** Zugang der öffentlichen Seite: 32 Hex-Zeichen (128 Bit), hält den Link kurz. */

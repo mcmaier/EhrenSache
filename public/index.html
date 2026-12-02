@@ -1118,6 +1118,7 @@
                         <h1 id="pollResultsHeading" tabindex="-1">Auswertung</h1>
                         <div class="header-actions">
                             <button class="btn-secondary" type="button" data-action="polls-back">Zurück zur Übersicht</button>
+                            <button class="btn-secondary" type="button" id="pollOpenDeadline" data-action="polls-open-deadline" hidden>Frist ändern …</button>
                             <button class="btn-add" type="button" id="pollOpenClose" data-action="polls-open-close" hidden>Abschließen …</button>
                         </div>
                     </div>
@@ -1915,13 +1916,48 @@
                         </select>
                         <small class="input-hint">Namen erscheinen auf der Abstimmungsseite nie.</small>
                     </div>
-                    <p class="input-hint">Der Link gilt bis Mitternacht nach dem letzten Vorschlagstag. Bearbeiten geht nur, solange keine Stimme vorliegt.</p>
+                    <div class="form-group">
+                        <label for="poll_deadline">Frist zum Abstimmen</label>
+                        <input type="datetime-local" id="poll_deadline">
+                        <small class="input-hint">
+                            Leer: Der Link gilt bis Mitternacht vor dem ersten Vorschlagstag. Eine eigene Frist darf
+                            nicht nach dem ersten Vorschlag liegen. Sie lässt sich auch nach der ersten Stimme noch ändern.
+                        </small>
+                    </div>
+                    <p class="input-hint">Bearbeiten der Vorschläge geht nur, solange keine Stimme vorliegt.</p>
                     <p id="pollFormError" class="poll-error" role="alert"></p>
                 </form>
             </div>
             <div class="modal-footer">
                 <button class="btn-cancel" type="button" data-action="close-polls-modal" data-modal="pollModal">Abbrechen</button>
                 <button class="btn-save" type="submit" form="pollForm" id="pollSaveBtn">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Terminabstimmung: Frist ändern (FI-26) -->
+    <div class="modal" id="pollDeadlineModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Frist ändern</h2>
+                <button class="close-modal" type="button" data-action="close-polls-modal" data-modal="pollDeadlineModal">×</button>
+            </div>
+            <div class="modal-body">
+                <form id="pollDeadlineForm" data-action-submit="polls-save-deadline">
+                    <div class="form-group">
+                        <label for="poll_deadline_edit">Frist zum Abstimmen</label>
+                        <input type="datetime-local" id="poll_deadline_edit">
+                        <small class="input-hint">
+                            Leer: Mitternacht vor dem ersten Vorschlagstag. Spätestens zum ersten Vorschlag.
+                            Eine beendete, noch nicht abgeschlossene Abstimmung wird mit einer neuen Frist wieder geöffnet.
+                        </small>
+                    </div>
+                    <p id="pollDeadlineError" class="poll-error" role="alert"></p>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancel" type="button" data-action="close-polls-modal" data-modal="pollDeadlineModal">Abbrechen</button>
+                <button class="btn-save" type="submit" form="pollDeadlineForm" id="pollDeadlineSave">Speichern</button>
             </div>
         </div>
     </div>

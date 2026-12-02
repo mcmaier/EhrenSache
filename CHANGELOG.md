@@ -22,6 +22,18 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   `my_open_items` kennt die neue Art `poll`.
 ### Geändert
 
+- **Terminabstimmung: Frist endet vor dem ersten Termin, nicht nach dem letzten (FI-26).**
+  Bisher blieb eine Abstimmung bis Mitternacht nach dem letzten Vorschlagstag offen, man konnte also
+  noch über Termine abstimmen, die längst vorbei waren. Jetzt endet sie standardmäßig zu Mitternacht
+  vor dem ersten Vorschlagstag (Europe/Berlin); liegt der schon hinter uns, mit Beginn bzw. Ende des
+  ersten Vorschlagstages. Beim Anlegen und Bearbeiten lässt sich eine eigene Frist wählen (Feld
+  `deadline`, Zukunft, nicht nach dem ersten Vorschlag, leer = Standard). In der Auswertung ändert
+  „Frist ändern …“ sie auch nach der ersten Stimme (`POST polls`, `action: "deadline"`, `409
+  POLL_CLOSED` bei abgeschlossener Abstimmung); eine beendete Abstimmung wird damit wieder offen.
+  Das Detail liefert zusätzlich `deadline` (Ortszeit) und `deadline_is_default`. Keine Schemaänderung,
+  bestehende Abstimmungen behalten ihre Frist. Die Meldung beim Anlegen mit Vorschlägen in der
+  Vergangenheit lautet jetzt „Der erste Terminvorschlag liegt schon in der Vergangenheit.“
+
 - **Demo: Terminabstimmung vorzeigbar (FI-26).** Der Demo-Generator schaltet `polls_enabled` ein
   (legt die Zeile an, falls die Migration sie nicht angelegt hat) und schreibt drei Beispiele
   relativ zum Laufdatum: eine laufende gemeinsame Abstimmung mit Stimmenstand, eine laufende

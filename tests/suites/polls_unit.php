@@ -247,12 +247,55 @@ test('pollNormalizeText begrenzt Titel und Beschreibung', function () {
     assertSame([str_repeat('ä', 120), 'Text'], pollNormalizeText(['title' => str_repeat('ä', 120), 'description' => 'Text ']));
 });
 
-test('pollExpiry ist Mitternacht Berlin nach dem letzten Tag, in UTC', function () {
-    $winter = pollExpiry([['date' => '2027-03-26'], ['date' => '2027-03-27']]);
-    assertSame('2027-03-27 23:00:00', $winter->format('Y-m-d H:i:s'));
+test('pollDefaultExpiry ist Mitternacht Berlin zu Beginn des ersten Tages, in UTC', function () {
+    $now    = new DateTimeImmutable('2027-03-01 12:00:00', new DateTimeZone('UTC'));
+    $winter = pollDefaultExpiry([['date' => '2027-03-26'], ['date' => '2027-03-27']], $now);
+    assertSame('2027-03-25 23:00:00', $winter->format('Y-m-d H:i:s'));
     assertSame('UTC', $winter->getTimezone()->getName());
-    $summer = pollExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]]);
-    assertSame('2027-07-10 22:00:00', $summer->format('Y-m-d H:i:s'));
+    $summer = pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]], $now);
+    assertSame('2027-07-09 22:00:00', $summer->format('Y-m-d H:i:s'));
+    // Unsortiert: der früheste Tag zählt
+    $any = pollDefaultExpiry([['date' => '2027-07-12'], ['date' => '2027-07-10']], $now);
+    assertSame('2027-07-09 22:00:00', $any->format('Y-m-d H:i:s'));
+});
+
+test('pollDefaultExpiry: erster Vorschlag heute -> Beginn bzw. Ende des Tages, sonst null', function () {
+    // 2027-07-10 08:00 Berlin = 06:00 UTC; Mitternacht des Tages ist vorbei
+    $now = new DateTimeImmutable('2027-07-10 06:00:00', new DateTimeZone('UTC'));
+    $timed = pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]], $now);
+    assertSame('2027-07-10 17:00:00', $timed->format('Y-m-d H:i:s'));
+    $untimed = pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => null, 'end_time' => null]], $now);
+    assertSame('2027-07-10 22:00:00', $untimed->format('Y-m-d H:i:s'));
+    // Beginn schon vorbei (08:00 Berlin, Vorschlag 07:00)
+    assertSame(null, pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => '07:00', 'end_time' => null]], $now));
+    assertSame(null, pollDefaultExpiry([['date' => '2027-07-09']], $now));
+});
+
+test('pollParseDeadline: Berlin-Ortszeit nach UTC, leer = null, Unsinn = Fehler', function () {
+    assertSame(null, pollParseDeadline(null));
+    assertSame(null, pollParseDeadline(''));
+    assertSame('2027-07-10 16:30:00', pollParseDeadline('2027-07-10 18:30')->format('Y-m-d H:i:s'));
+    assertSame('2027-01-10 17:30:00', pollParseDeadline('2027-01-10T18:30')->format('Y-m-d H:i:s'));
+    foreach (['2027-07-10', '2027-07-10 25:00', '2027-02-30 10:00', 'morgen', 5, []] as $bad) {
+        assertTrue(pollsUThrows(fn() => pollParseDeadline($bad)) !== null, 'ungültig: ' . json_encode($bad));
+    }
+});
+
+test('pollResolveExpiry: Frist gewählt, sonst Standard; Zukunft und Grenze werden geprüft', function () {
+    $now     = new DateTimeImmutable('2027-03-01 12:00:00', new DateTimeZone('UTC'));
+    $options = [['date' => '2027-03-26', 'start_time' => '19:00', 'end_time' => null], ['date' => '2027-03-27']];
+    assertSame('2027-03-25 23:00:00', pollResolveExpiry($options, null, $now)->format('Y-m-d H:i:s'));
+    assertSame('2027-03-10 11:00:00', pollResolveExpiry($options, '2027-03-10 12:00', $now)->format('Y-m-d H:i:s'));
+    // Grenze: genau der Beginn des ersten Vorschlags (19:00 Berlin = 18:00 UTC) geht, eine Minute später nicht
+    assertSame('2027-03-26 18:00:00', pollResolveExpiry($options, '2027-03-26 19:00', $now)->format('Y-m-d H:i:s'));
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry($options, '2027-03-26 19:01', $now)) !== null, 'nach dem ersten Vorschlag');
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry($options, '2027-03-01 13:00', $now)) !== null, 'Vergangenheit');
+    // Erster Vorschlag ohne Uhrzeit: bis Ende dieses Tages
+    $untimed = [['date' => '2027-03-26']];
+    assertSame('2027-03-26 23:00:00', pollResolveExpiry($untimed, '2027-03-27 00:00', $now)->format('Y-m-d H:i:s'));
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry($untimed, '2027-03-27 00:01', $now)) !== null, 'nach dem Tag');
+    // Vergangener erster Vorschlag ohne Frist
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry([['date' => '2020-01-01']], null, $now)) !== null, 'alt');
 });
 
 test('pollNormalizeName faltet Gross-/Kleinschreibung und Leerraum', function () {

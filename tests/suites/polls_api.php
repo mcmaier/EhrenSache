@@ -252,8 +252,10 @@ test('polls: gemeinsam anlegen -> 201, Gruppen der Terminart eingefroren, Token 
             assertSame('19:30', $d['options'][1]['start_time']);
             assertSame('21:00', $d['options'][1]['end_time']);
             assertSame('open', $d['state']);
-            // Ablauf: Mitternacht Berlin nach 2031-06-14 = 2031-06-14 22:00 UTC (Sommerzeit)
-            assertSame('2031-06-14 22:00:00', $d['expires_at']);
+            // Standardfrist: Mitternacht Berlin zu Beginn von 2031-06-12 = 2031-06-11 22:00 UTC (Sommerzeit)
+            assertSame('2031-06-11 22:00:00', $d['expires_at']);
+            assertSame('2031-06-12 00:00', $d['deadline']);
+            assertSame(true, $d['deadline_is_default']);
             assertSame([], $d['appointments']);
         });
     } finally {
@@ -509,7 +511,7 @@ test('polls: PUT vor der ersten Stimme -> 200, danach 409; falsche Revision -> 4
             assertSame(1, count($n['options']));
             assertTrue($n['revision'] !== $d['revision'], 'Revision muss sich ändern');
             assertSame($d['token'], $n['token'], 'Token bleibt');
-            assertSame('2031-07-01 22:00:00', $n['expires_at']);
+            assertSame('2031-06-30 22:00:00', $n['expires_at']);
 
             plInsertVote($pollId, $world['a'], $world['g1'], 0, [$n['options'][0]['id']]);
             $locked = plApi('admin', 'PUT', ['id' => $pollId], plBody($world, ['revision' => $n['revision']]));
@@ -979,6 +981,108 @@ test('poll_public: mehr als 30 Stimmen je Minute -> 429', function () {
     }
 });
 
+test('polls: eigene Frist beim Anlegen -> gespeichert; ungültige Fristen -> 400', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $res = plCreate($world, ['deadline' => '2031-06-10 18:00']);
+            assertStatus(201, $res);
+            $d = plApi('admin', 'GET', ['id' => $res['body']['id']])['body']['data'];
+            assertSame('2031-06-10 16:00:00', $d['expires_at']);   // Sommerzeit: 18:00 Berlin = 16:00 UTC
+            assertSame('2031-06-10 18:00', $d['deadline']);
+            assertSame(false, $d['deadline_is_default']);
+
+            // Grenze: erster Vorschlag ohne Uhrzeit -> bis zum Ende dieses Tages (2031-06-13 00:00 Berlin)
+            assertStatus(201, plCreate($world, ['deadline' => '2031-06-13 00:00']));
+            foreach (['2031-06-13 00:01' => 'nach dem ersten', '2020-01-01 10:00' => 'Vergangenheit', 'bald' => 'Format'] as $bad => $why) {
+                $over = plApi('admin', 'POST', [], plBody($world, ['deadline' => $bad]));
+                if (isset($over['body']['id'])) {
+                    $world['polls'][] = (int) $over['body']['id'];
+                }
+                assertStatus(400, $over, $why);
+            }
+            // Leer = Standard
+            $empty = plOpenPoll($world, ['deadline' => '']);
+            assertSame('2031-06-11 22:00:00', $empty['expires_at']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls: PUT berechnet die Standardfrist neu, eine gewählte Frist bleibt gültig geprüft', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $d = plOpenPoll($world, ['deadline' => '2031-06-10 18:00']);
+            // Frist nach dem neuen ersten Vorschlag -> 400
+            $late = plApi('admin', 'PUT', ['id' => $d['id']], plBody($world, [
+                'revision' => $d['revision'], 'deadline' => '2031-06-10 18:00', 'options' => [['date' => '2031-06-09']],
+            ]));
+            assertStatus(400, $late);
+            // ohne Frist: Standard nach den neuen Vorschlägen
+            $put = plApi('admin', 'PUT', ['id' => $d['id']], plBody($world, [
+                'revision' => $d['revision'], 'options' => [['date' => '2031-06-09']],
+            ]));
+            assertStatus(200, $put);
+            $n = plApi('admin', 'GET', ['id' => $d['id']])['body']['data'];
+            assertSame('2031-06-08 22:00:00', $n['expires_at']);
+            assertSame(true, $n['deadline_is_default']);
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
+test('polls: action deadline ändert die Frist auch nach Stimmen und öffnet Beendete wieder', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plClearRateLimits();
+            $d = plOpenPoll($world);
+            $id = $d['id'];
+            plInsertVote($id, $world['a'], $world['g1'], 0, [$d['options'][0]['id']]);
+            $prefix = plPrefix();
+
+            // Verlängern trotz Stimme (PUT wäre POLL_LOCKED)
+            assertStatus(409, plApi('admin', 'PUT', ['id' => $id], plBody($world, ['revision' => $d['revision']])));
+            $res = plApi('admin', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => '2031-06-12 12:00']);
+            assertStatus(200, $res);
+            assertSame('2031-06-12 10:00:00', $res['body']['expires_at']);
+            $n = plApi('admin', 'GET', ['id' => $id])['body']['data'];
+            assertSame('2031-06-12 12:00', $n['deadline']);
+            assertSame(false, $n['deadline_is_default']);
+            assertSame($d['revision'], $n['revision'], 'Revision unberührt: wartende Abstimmende bleiben gültig');
+
+            // Leer = zurück zum Standard
+            assertStatus(200, plApi('admin', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => null]));
+            assertSame('2031-06-11 22:00:00', plApi('admin', 'GET', ['id' => $id])['body']['data']['expires_at']);
+
+            // Ungültig -> 400, Frist unverändert
+            assertStatus(400, plApi('admin', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => '2031-06-13 00:01']));
+            assertStatus(400, plApi('admin', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => '2020-01-01 10:00']));
+            assertSame('2031-06-11 22:00:00', plApi('admin', 'GET', ['id' => $id])['body']['data']['expires_at']);
+
+            // Beendet -> mit neuer Frist wieder offen
+            plPdo()->prepare("UPDATE {$prefix}polls SET expires_at = ? WHERE poll_id = ?")
+                   ->execute([gmdate('Y-m-d H:i:s', time() - 60), $id]);
+            assertSame('ended', plApi('admin', 'GET', ['id' => $id])['body']['data']['state']);
+            assertStatus(200, plApi('admin', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => '2031-06-12 12:00']));
+            assertSame('open', plApi('admin', 'GET', ['id' => $id])['body']['data']['state']);
+
+            // Abgeschlossen -> 409, unbekannt -> 404, Rolle user -> 403
+            plPdo()->prepare("UPDATE {$prefix}polls SET status = 'closed' WHERE poll_id = ?")->execute([$id]);
+            $closed = plApi('admin', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => '2031-06-12 12:00']);
+            assertStatus(409, $closed);
+            assertSame('POLL_CLOSED', $closed['body']['code'] ?? null);
+            assertStatus(404, plApi('admin', 'POST', ['id' => 999999999], ['action' => 'deadline', 'deadline' => '2031-06-12 12:00']));
+            assertStatus(403, plApi('user', 'POST', ['id' => $id], ['action' => 'deadline', 'deadline' => '2031-06-12 12:00']));
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
 test('polls: Vorschläge, die schon vorbei sind -> 400 bei POST und PUT', function () {
     $world = plWorld();
     try {
@@ -989,12 +1093,12 @@ test('polls: Vorschläge, die schon vorbei sind -> 400 bei POST und PUT', functi
                 $world['polls'][] = (int) $res['body']['id'];
             }
             assertStatus(400, $res);
-            assertSame('Der letzte vorgeschlagene Tag ist bereits abgelaufen.', $res['body']['message']);
+            assertSame('Der erste Terminvorschlag liegt schon in der Vergangenheit.', $res['body']['message']);
 
             $d = plOpenPoll($world);
             $put = plApi('admin', 'PUT', ['id' => $d['id']], plBody($world, $past + ['revision' => $d['revision']]));
             assertStatus(400, $put);
-            assertSame('Der letzte vorgeschlagene Tag ist bereits abgelaufen.', $put['body']['message']);
+            assertSame('Der erste Terminvorschlag liegt schon in der Vergangenheit.', $put['body']['message']);
         });
     } finally {
         plDropWorld($world);

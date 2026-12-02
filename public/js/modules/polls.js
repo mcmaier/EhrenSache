@@ -78,6 +78,12 @@ function initView() {
         visibility: byId('poll_visibility'),
         formError: byId('pollFormError'),
         save: byId('pollSaveBtn'),
+        deadline: byId('poll_deadline'),
+        openDeadline: byId('pollOpenDeadline'),
+        deadlineModal: byId('pollDeadlineModal'),
+        deadlineEdit: byId('poll_deadline_edit'),
+        deadlineError: byId('pollDeadlineError'),
+        deadlineSave: byId('pollDeadlineSave'),
         closeModal: byId('pollCloseModal'),
         closeIntro: byId('pollCloseIntro'),
         closeItems: byId('pollCloseItems'),
@@ -198,6 +204,7 @@ async function openResults(id) {
     view.heading.textContent = 'Auswertung';
     view.detail.hidden = true;
     view.openClose.hidden = true;
+    view.openDeadline.hidden = true;
     view.message.hidden = false;
     view.message.textContent = 'Lade Auswertung …';
     const result = await apiCall('polls', 'GET', null, { id });
@@ -213,8 +220,10 @@ async function openResults(id) {
     view.heading.focus();
 }
 
-function lastOptionDate(poll) {
-    return poll.options.reduce((max, o) => (o.date > max ? o.date : max), '');
+/** Frist "JJJJ-MM-TT HH:MM" (Ortszeit des Vereins) als „Fr., 12.06.2031, 18:30 Uhr“. */
+function formatDeadline(deadline) {
+    const [date, time] = String(deadline).split(' ');
+    return date ? `${formatPollDate(date)}, ${time} Uhr` : '–';
 }
 
 /** Kreuze je Vorschlag in einer Gruppe. */
@@ -237,9 +246,8 @@ function renderResults() {
     view.description.hidden = !poll.description;
 
     const mode = poll.mode === 'per_group' ? 'je Gruppe' : 'gemeinsam';
-    const last = lastOptionDate(poll);
     const stateText = {
-        open: `offen, Abstimmen bis einschließlich ${last ? formatPollDate(last) : '–'}`,
+        open: `offen, Abstimmen bis ${formatDeadline(poll.deadline)}`,
         ended: 'beendet, Abstimmen nicht mehr möglich – Abschließen geht weiterhin',
         closed: 'abgeschlossen',
     }[poll.state] ?? poll.state;
@@ -248,6 +256,7 @@ function renderResults() {
     view.linkBox.hidden = poll.state !== 'open';
     view.link.value = poll.state === 'open' ? pollLink(poll.token) : '';
     view.openClose.hidden = poll.status === 'closed';
+    view.openDeadline.hidden = poll.status === 'closed';
 
     renderCreatedAppointments(poll);
 
@@ -490,6 +499,8 @@ function openEditor(poll = null) {
         addOptionRow(option);
     }
     view.visibility.value = poll?.visibility ?? 'none';
+    // Nur eine gewählte Frist zeigen; leer heißt Standard und folgt später geänderten Vorschlägen.
+    view.deadline.value = poll && !poll.deadline_is_default ? poll.deadline.replace(' ', 'T') : '';
     view.formError.textContent = '';
     applyMode();
     view.modal.classList.add('active');
@@ -526,6 +537,7 @@ function collectForm() {
         options,
         mode: selectedMode(),
         visibility: view.visibility.value,
+        deadline: view.deadline.value,
     };
     if (data.mode === 'joint') {
         data.type_id = view.type.value ? Number(view.type.value) : null;
@@ -580,6 +592,51 @@ async function savePoll() {
     } finally {
         busy = false;
         view.save.disabled = false;
+    }
+}
+
+// ============================================
+// FRIST ÄNDERN (auch nach Stimmen)
+// ============================================
+
+function openDeadlineDialog() {
+    if (!current || current.status === 'closed') {
+        return;
+    }
+    view.deadlineEdit.value = current.deadline_is_default ? '' : current.deadline.replace(' ', 'T');
+    view.deadlineError.textContent = '';
+    view.deadlineModal.classList.add('active');
+    view.deadlineEdit.focus();
+}
+
+async function saveDeadline() {
+    if (busy || !current) {
+        return;
+    }
+    busy = true;
+    view.deadlineSave.disabled = true;
+    view.deadlineError.textContent = '';
+    try {
+        const id = current.id;
+        const result = await apiCall('polls', 'POST', { action: 'deadline', deadline: view.deadlineEdit.value }, { id }, { silentStatuses: [400, 409] });
+        if (!result?.success) {
+            if (result?.code === 'POLL_CLOSED') {
+                view.deadlineModal.classList.remove('active');
+                showToast(result.message, 'warning');
+                loadList();
+                await openResults(id);
+                return;
+            }
+            view.deadlineError.textContent = result?.message || 'Die Frist konnte nicht gespeichert werden.';
+            return;
+        }
+        view.deadlineModal.classList.remove('active');
+        showToast('Frist gespeichert', 'success');
+        loadList();
+        await openResults(id);
+    } finally {
+        busy = false;
+        view.deadlineSave.disabled = false;
     }
 }
 
@@ -1019,6 +1076,7 @@ registerActions({
     'polls-delete': (el) => deletePoll(Number(el.dataset.id)),
     'polls-mode-change': () => applyMode(),
     'polls-open-close': () => openCloseDialog(),
+    'polls-open-deadline': () => openDeadlineDialog(),
     'polls-open-create': () => openEditor(null),
     'polls-open-edit': (el) => openEditForId(Number(el.dataset.id)),
     'polls-open-results': (el) => openResults(Number(el.dataset.id)),
@@ -1029,6 +1087,7 @@ registerActions({
         updateOptionControls();
     },
     'polls-save': () => savePoll(),
+    'polls-save-deadline': () => saveDeadline(),
     'polls-set-grouping': (el) => setResultsGrouping(el.dataset.value),
     'polls-submit-close': () => submitClose(),
 });
