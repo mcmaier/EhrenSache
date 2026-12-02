@@ -31,6 +31,9 @@ require_once __DIR__ . '/../helpers/station.php';
 // erzeugte Serie sich dort wie eine angelegte verhält (Fortsetzen, Split).
 require_once __DIR__ . '/../helpers/recurrence.php';
 require_once __DIR__ . '/../helpers/holidays.php';
+// pollExpiry() rechnet das Ablaufdatum einer Abstimmung wie die Anwendung (Mitternacht
+// nach dem letzten Vorschlag, Europe/Berlin), ohne Datenbank und ohne Uhr.
+require_once __DIR__ . '/../helpers/polls.php';
 
 /**
  * Linearer Kongruenzgenerator.
@@ -1371,6 +1374,226 @@ function buildAppointmentResponses(
     return $rows;
 }
 
+/**
+ * Beispiele zur Terminabstimmung (FI-26): zwei laufende, eine abgeschlossene.
+ *
+ * 1. „Probenwochenende“ — laufend, gemeinsam (Aktive und Jugend), Stimmenstand sichtbar.
+ * 2. „Registerproben vor dem Konzert“ — laufend, je Register (Flöte bis Tenorhorn).
+ * 3. „Auftritt bei der Jahresfeier“ — abgeschlossen; der Gewinner ist als Auftritt mit
+ *    Zusagen der Wählenden übernommen (wie `take_responses` beim Abschluss).
+ *
+ * Alles hängt am Stichtag. Nichts liegt nach dem Zeitpunkt des Laufs: Anlage, Stimmen
+ * und Abschluss sind vergangen; nur Vorschläge und der übernommene Termin liegen
+ * später, wie bei jeder Abstimmung. Gewürfelt wird erst nach allen anderen
+ * Bausteinen, damit sich deren Folge nicht verschiebt (siehe buildMembers()).
+ *
+ * @param array<int, array<string, mixed>> $appointments inkl. kommendem Auftritt
+ * @return array{polls: array, poll_options: array, poll_groups: array, poll_votes: array,
+ *     poll_vote_choices: array, poll_appointments: array, appointment: ?array, responses: array}
+ */
+function buildPolls(
+    DemoRandom $random,
+    array $members,
+    array $assignments,
+    array $membershipDates,
+    array $appointments,
+    array $typeGroups,
+    array $groups,
+    array $responses,
+    string $referenceDate,
+    string $referenceTime
+): array {
+    $now   = new DateTimeImmutable("{$referenceDate} {$referenceTime}");
+    $ref   = new DateTimeImmutable($referenceDate);
+    $stamp = static fn (DateTimeImmutable $t): string => $t->format('Y-m-d H:i:s');
+    $nextWeekday = static function (int $days, int $isoWeekday) use ($ref): string {
+        $d = $ref->modify("+{$days} days");
+        while ((int) $d->format('N') !== $isoWeekday) {
+            $d = $d->modify('+1 day');
+        }
+        return $d->format('Y-m-d');
+    };
+    $plusDays = static fn (string $date, int $days): string => (new DateTimeImmutable($date))->modify("+{$days} days")->format('Y-m-d');
+
+    $groupName = [];
+    foreach ($groups as $g) {
+        $groupName[$g['group_id']] = $g['group_name'];
+    }
+    $activeIds = [];
+    foreach ($members as $m) {
+        if ((int) $m['active'] === 1) {
+            $activeIds[$m['member_id']] = true;
+        }
+    }
+    $membersOf = [];
+    foreach ($assignments as $a) {
+        if (isset($activeIds[$a['member_id']])) {
+            $membersOf[$a['group_id']][] = $a['member_id'];
+        }
+    }
+
+    $satA = $nextWeekday(14, 6);
+    $wedA = $nextWeekday(9, 3);
+    $fest = $nextWeekday(24, 6);
+
+    $definitions = [
+        [
+            'title' => 'Probenwochenende vor dem Konzert',
+            'description' => 'Wir wollen ein gemeinsames Probenwochenende ansetzen. Bitte kreuze alle Termine an, die für dich passen.',
+            'mode' => 'joint', 'type_id' => null, 'visibility' => 'counts', 'status' => 'open',
+            'created' => $now->modify('-6 days')->setTime(10, 0), 'closed' => null,
+            'groups' => [1, 2],
+            'options' => [
+                [$satA, '14:00:00', '18:00:00'], [$plusDays($satA, 1), '10:00:00', '14:00:00'],
+                [$plusDays($satA, 7), '14:00:00', '18:00:00'], [$plusDays($satA, 14), '14:00:00', '18:00:00'],
+            ],
+        ],
+        [
+            'title' => 'Registerproben vor dem Konzert',
+            'description' => 'Jedes Register sucht sich seinen Abend selbst. Wähle bitte unter deinem Register.',
+            'mode' => 'per_group', 'type_id' => 2, 'visibility' => 'none', 'status' => 'open',
+            'created' => $now->modify('-3 days')->setTime(18, 30), 'closed' => null,
+            'groups' => [5, 6, 7, 8],
+            'options' => [
+                [$wedA, '19:00:00', '20:30:00'], [$plusDays($wedA, 7), '19:00:00', '20:30:00'],
+                [$nextWeekday(11, 5), '18:30:00', '20:00:00'],
+            ],
+        ],
+        [
+            'title' => 'Auftritt bei der Jahresfeier',
+            'description' => 'Der Sportverein fragt uns für seine Jahresfeier an. Welcher Samstag passt?',
+            'mode' => 'joint', 'type_id' => 3, 'visibility' => 'counts', 'status' => 'closed',
+            'created' => $now->modify('-27 days')->setTime(9, 15), 'closed' => $now->modify('-20 days')->setTime(20, 5),
+            'groups' => [1, 2],
+            'options' => [[$fest, '15:00:00', '18:00:00'], [$plusDays($fest, 7), '15:00:00', '18:00:00'], [$plusDays($fest, 14), '15:00:00', '18:00:00']],
+        ],
+    ];
+
+    $polls = $options = $pollGroups = $votes = $choices = $links = [];
+    $pollId = $optionId = $voteId = 0;
+    $winner = null;
+
+    foreach ($definitions as $def) {
+        $pollId++;
+        $token = '';
+        for ($i = 0; $i < 16; $i++) {
+            $token .= sprintf('%02x', $random->int(0, 255));
+        }
+        $optionRows = [];
+        foreach ($def['options'] as $sort => [$date, $start, $end]) {
+            $optionId++;
+            $optionRows[] = ['option_id' => $optionId, 'poll_id' => $pollId, 'option_date' => $date,
+                'start_time' => $start, 'end_time' => $end, 'sort_order' => $sort];
+        }
+        $options = array_merge($options, $optionRows);
+        $polls[] = [
+            'poll_id' => $pollId, 'token' => $token, 'title' => $def['title'], 'description' => $def['description'],
+            'mode' => $def['mode'], 'type_id' => $def['type_id'], 'visibility' => $def['visibility'],
+            'expires_at' => pollExpiry(array_map(static fn (array $o): array => ['date' => $o['option_date']], $optionRows))
+                ->format('Y-m-d H:i:s'),
+            'status' => $def['status'], 'created_by' => 1, 'created_at' => $stamp($def['created']),
+            'closed_at' => $def['closed'] !== null ? $stamp($def['closed']) : null,
+        ];
+        foreach ($def['groups'] as $groupId) {
+            $pollGroups[] = ['poll_id' => $pollId, 'group_id' => $groupId, 'group_name' => $groupName[$groupId]];
+        }
+
+        // Wer abstimmt: ein Teil der aktiven Mitglieder der Gruppen. Gemeinsam gibt es
+        // eine Stimme je Mitglied, je Gruppe eine je Gruppe. Die Stimmen liegen
+        // zwischen Anlage und Abschluss bzw. dem Lauf.
+        $end  = $def['closed'] ?? $now;
+        $span = max(1, $end->getTimestamp() - $def['created']->getTimestamp() - 600);
+        $seen = [];
+        $pollVotes = [];
+        foreach ($def['groups'] as $groupId) {
+            foreach ($membersOf[$groupId] ?? [] as $memberId) {
+                if (($def['mode'] === 'joint' && isset($seen[$memberId])) || !$random->chance(0.65)) {
+                    continue;
+                }
+                $seen[$memberId] = true;
+                $picked = [];
+                foreach ($optionRows as $o) {
+                    if ($random->chance(0.5)) {
+                        $picked[] = $o['option_id'];
+                    }
+                }
+                $voteId++;
+                $at = $def['created']->modify('+' . (300 + $random->int(0, $span)) . ' seconds');
+                $votes[] = ['vote_id' => $voteId, 'poll_id' => $pollId, 'member_id' => $memberId, 'group_id' => $groupId,
+                    'scope_group_id' => $def['mode'] === 'per_group' ? $groupId : 0, 'updated_at' => $stamp($at)];
+                $pollVotes[$voteId] = [$memberId, $picked];
+                foreach ($picked as $oid) {
+                    $choices[] = ['vote_id' => $voteId, 'option_id' => $oid];
+                }
+            }
+        }
+
+        if ($def['status'] === 'closed') {
+            // Gewinner: die meisten Stimmen, bei Gleichstand der frühere Vorschlag.
+            $count = array_fill_keys(array_column($optionRows, 'option_id'), 0);
+            foreach ($pollVotes as [, $picked]) {
+                foreach ($picked as $oid) {
+                    $count[$oid]++;
+                }
+            }
+            $best = max($count);
+            $winnerOption = (int) array_key_first(array_filter($count, static fn (int $n): bool => $n === $best));
+            $voters = [];
+            foreach ($pollVotes as [$memberId, $picked]) {
+                if (in_array($winnerOption, $picked, true)) {
+                    $voters[] = $memberId;
+                }
+            }
+            $winner = ['poll_id' => $pollId, 'option' => $winnerOption, 'closed' => $def['closed'], 'voters' => $voters,
+                'row' => $optionRows[array_search($winnerOption, array_column($optionRows, 'option_id'), true)]];
+        }
+    }
+
+    $appointment  = null;
+    $newResponses = [];
+    if ($winner !== null) {
+        $row = $winner['row'];
+        $appointment = [
+            'appointment_id' => max(array_column($appointments, 'appointment_id')) + 1,
+            'title'          => 'Auftritt Jahresfeier',
+            'type_id'        => 3,
+            'description'    => null,
+            'date'           => $row['option_date'],
+            'start_time'     => $row['start_time'],
+            'end_time'       => $row['end_time'],
+            'location'       => 'Vereinsheim Sportverein',
+            'series_id'      => null,
+            'is_detached'    => 0,
+        ];
+        $links[] = ['poll_id' => $winner['poll_id'], 'appointment_id' => $appointment['appointment_id'],
+            'group_id' => null, 'option_id' => $winner['option']];
+
+        // Zusagen der Wählenden, soweit sie zum Termin erwartet werden (wie beim Abschluss).
+        $expected = [];
+        foreach (demoExpectedPairs($members, $assignments, $membershipDates, [$appointment], $typeGroups, '9999-12-31') as $pair) {
+            $expected[$pair['member_id']] = true;
+        }
+        $closedAt   = $stamp($winner['closed']);
+        $responseId = $responses === [] ? 0 : max(array_column($responses, 'response_id'));
+        foreach ($winner['voters'] as $memberId) {
+            if (!isset($expected[$memberId])) {
+                continue;
+            }
+            $newResponses[] = [
+                'response_id' => ++$responseId, 'appointment_id' => $appointment['appointment_id'],
+                'member_id' => $memberId, 'status' => 'yes', 'comment' => null, 'exception_id' => null,
+                'status_changed_at' => $closedAt, 'updated_at' => $closedAt,
+            ];
+        }
+    }
+
+    return [
+        'polls' => $polls, 'poll_options' => $options, 'poll_groups' => $pollGroups,
+        'poll_votes' => $votes, 'poll_vote_choices' => $choices, 'poll_appointments' => $links,
+        'appointment' => $appointment, 'responses' => $newResponses,
+    ];
+}
+
 /** Einstellungen, die der Generator setzt. Werte als String wie in system_settings. */
 function buildSettings(): array
 {
@@ -1393,6 +1616,9 @@ function buildSettings(): array
         // diesen Schlüssel zeigte der Kalender Lücken ohne Grund. Die Demo
         // sperrt Systemeinstellungen, ändern kann ihn dort niemand.
         'holiday_region'         => DEMO_HOLIDAY_REGION,
+        // Terminabstimmung (FI-26): vorzeigbar, mit den Beispielen aus buildPolls().
+        // Abstimmen sperrt der Demo-Wächter, die öffentliche Seite liest nur.
+        'polls_enabled'          => '1',
     ];
 }
 
@@ -1521,6 +1747,15 @@ function buildDemoPlan(int $seed, string $referenceDate, string $referenceTime =
     $appointments[] = buildFutureConcert($appointments, $referenceDate);
     $responses      = buildAppointmentResponses($random, $members['members'], $members['assignments'], $members['membership_dates'], $appointments, $typeGroups, $records, $referenceDate, $referenceTime);
 
+    // Als Allerletztes, wie der kommende Auftritt: Die Ziehungen der Abstimmungen
+    // dürfen die Folge aller anderen nicht verschieben. Der übernommene Auftritt der
+    // abgeschlossenen Abstimmung hängt an die Termine, seine Zusagen an die Rückmeldungen.
+    $polls = buildPolls($random, $members['members'], $members['assignments'], $members['membership_dates'], $appointments, $typeGroups, buildGroups(), $responses, $referenceDate, $referenceTime);
+    if ($polls['appointment'] !== null) {
+        $appointments[] = $polls['appointment'];
+    }
+    $responses = array_merge($responses, $polls['responses']);
+
     return [
         'settings'                 => buildSettings(),
         'groups'                   => buildGroups(),
@@ -1540,5 +1775,11 @@ function buildDemoPlan(int $seed, string $referenceDate, string $referenceTime =
         'appointment_responses'    => $responses,
         'work_sessions'            => $work['sessions'],
         'work_session_log'         => $work['log'],
+        'polls'                    => $polls['polls'],
+        'poll_options'             => $polls['poll_options'],
+        'poll_groups'              => $polls['poll_groups'],
+        'poll_votes'               => $polls['poll_votes'],
+        'poll_vote_choices'        => $polls['poll_vote_choices'],
+        'poll_appointments'        => $polls['poll_appointments'],
     ];
 }

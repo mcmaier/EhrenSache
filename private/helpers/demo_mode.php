@@ -88,7 +88,21 @@ const DEMO_WRITE_DENIED = [
     'polls',                  // Abstimmungen (FI-26): oeffentliche Abstimmungslinks unter der
                               // Projektdomain; GET (Liste) bleibt
     'poll_public',            // Abstimmen ohne Konto (FI-26): Besucher fuellten fremde
-                              // Abstimmungen mit Stimmen; auch das Lesen ist ein POST
+                              // Abstimmungen mit Stimmen. Auch das Lesen ist ein POST;
+                              // nur action=read geht durch (DEMO_POST_READ_ACTIONS)
+];
+
+/**
+ * Ressourcen, deren POST nur lesen kann, wenn er eine bestimmte Aktion traegt.
+ *
+ * Die oeffentliche Abstimmungsseite fragt auch zum Lesen per POST ab. Ohne diese
+ * Ausnahme zeigte jeder Link in der Demo nur einen Fehler. Jede andere Aktion
+ * (vote) und ein fehlender oder unlesbarer Rumpf bleiben gesperrt: Die Sperrgruende
+ * (keine fremden Stimmen, keine verbreitbaren Links) gelten unveraendert, denn
+ * Besucher koennen weiterhin keine Abstimmung anlegen (polls POST gesperrt).
+ */
+const DEMO_POST_READ_ACTIONS = [
+    'poll_public' => ['read'],
 ];
 
 /**
@@ -162,7 +176,7 @@ function demoModeActive(): bool
  * deshalb im Test ohne Klimmzüge prüfbar. Der Name sagt bewusst nicht
  * "Write" — die Funktion entscheidet auch über lesende Anfragen.
  */
-function demoRequestAllowed(string $resource, string $method): bool
+function demoRequestAllowed(string $resource, string $method, ?string $action = null): bool
 {
     $known = isset(DEMO_WRITE_ALLOWED[$resource])
           || in_array($resource, DEMO_WRITE_DENIED, true)
@@ -175,13 +189,45 @@ function demoRequestAllowed(string $resource, string $method): bool
         return $known;
     }
 
+    if ($method === 'POST' && isset(DEMO_POST_READ_ACTIONS[$resource])) {
+        return $action !== null && in_array($action, DEMO_POST_READ_ACTIONS[$resource], true);
+    }
+
     return in_array($method, DEMO_WRITE_ALLOWED[$resource] ?? [], true);
+}
+
+/**
+ * Aktion aus dem Rohtext eines JSON-Rumpfs (nur fuer DEMO_POST_READ_ACTIONS), sonst null.
+ *
+ * Alles Unerwartete (kein Text, zu lang, kein JSON, keine Zeichenkette) ergibt null
+ * und damit die Sperre.
+ *
+ * @param string|false $raw
+ */
+function demoActionFromBody($raw): ?string
+{
+    if (!is_string($raw) || strlen($raw) > 16384) {
+        return null;
+    }
+    $data = json_decode($raw, true, 16);
+
+    return is_array($data) && is_string($data['action'] ?? null) ? $data['action'] : null;
+}
+
+/** Aktion der laufenden Anfrage; php://input bleibt fuer den Handler dahinter lesbar. */
+function demoRequestAction(): ?string
+{
+    return demoActionFromBody(file_get_contents('php://input', false, null, 0, 16385));
 }
 
 /** Bricht die Anfrage ab, wenn der Demo-Modus sie nicht zulässt. */
 function demoGuard(string $resource, string $method): void
 {
-    if (!demoModeActive() || demoRequestAllowed($resource, $method)) {
+    if (!demoModeActive()) {
+        return;
+    }
+    $action = ($method === 'POST' && isset(DEMO_POST_READ_ACTIONS[$resource])) ? demoRequestAction() : null;
+    if (demoRequestAllowed($resource, $method, $action)) {
         return;
     }
 

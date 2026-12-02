@@ -112,6 +112,8 @@ function pollPublicRead(PDO $db, $database, array $poll, array $options, array $
         ], $options),
         'groups'      => $groups,
         'group_label' => $label,
+        // Nur ein Hinweis fuer die Seite: In der Demo liest sie, stimmen kann sie nicht.
+        'demo'        => demoModeActive(),
     ]]);
 }
 
@@ -183,7 +185,7 @@ function handlePublicPoll(PDO $db, $database, string $method): void
     }
 
     // Aus: 404 wie ein unbekannter Link, nicht FEATURE_DISABLED. Im Demo-Betrieb
-    // fängt demoGuard() in api.php den Aufruf vorher ab.
+    // fängt demoGuard() in api.php vorher ab, was nicht action=read ist.
     $notFound = 'Dieser Abstimmungslink ist ungültig.';
     if (!isFeatureEnabled($db, $database, 'polls')) {
         pollPublicError(404, $notFound);

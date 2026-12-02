@@ -1154,7 +1154,8 @@ test('buildDemoPlan liefert genau die erwarteten Abschnitte', function () {
     assertSame([
         'activity_type_groups', 'activity_types', 'appointment_responses', 'appointment_series', 'appointment_type_groups',
         'appointment_types', 'appointments', 'exceptions', 'groups', 'member_group_assignments',
-        'members', 'membership_dates', 'records', 'settings', 'subgroup_parents', 'users', 'work_session_log', 'work_sessions',
+        'members', 'membership_dates', 'poll_appointments', 'poll_groups', 'poll_options', 'poll_vote_choices', 'poll_votes', 'polls',
+        'records', 'settings', 'subgroup_parents', 'users', 'work_session_log', 'work_sessions',
     ], $keys);
 });
 
@@ -1395,9 +1396,11 @@ test('buildFutureConcert legt einen Auftritt an einem Samstag mindestens zehn Ta
     assertSame(max(array_column($appts, 'appointment_id')) + 1, $concert['appointment_id']);
 });
 
-test('buildDemoPlan: der Gesamtplan enthaelt genau einen kommenden Auftritt', function () {
-    $plan   = buildDemoPlan(20260908, '2026-09-08');
-    $future = array_filter($plan['appointments'], fn ($a) => $a['type_id'] === 3 && $a['date'] > '2026-09-08');
+test('buildDemoPlan: der Gesamtplan enthaelt genau einen kommenden Auftritt ausserhalb der Abstimmungen', function () {
+    $plan    = buildDemoPlan(20260908, '2026-09-08');
+    $viaPoll = array_column($plan['poll_appointments'], 'appointment_id');
+    $future  = array_filter($plan['appointments'], fn ($a) => $a['type_id'] === 3 && $a['date'] > '2026-09-08'
+        && !in_array($a['appointment_id'], $viaPoll, true));
     assertSame(1, count($future));
 });
 
@@ -1546,6 +1549,8 @@ function demoFutureStamps(array $plan, string $now): array
         'work_sessions'         => ['start_time', 'end_time', 'approved_at'],
         'work_session_log'      => ['changed_at'],
         'appointment_responses' => ['status_changed_at', 'updated_at'],
+        'polls'                 => ['created_at', 'closed_at'],
+        'poll_votes'            => ['updated_at'],
     ];
     $found = [];
     foreach ($fields as $table => $columns) {
@@ -1612,5 +1617,162 @@ test('Die Uhrzeit des Laufs verschiebt keine Ziehung', function () {
     $abendEx = array_map($exKey, $abend['exceptions']);
     foreach (array_map($exKey, $mittag['exceptions']) as $k) {
         assertTrue(in_array($k, $abendEx, true), "Antrag von mittags fehlt abends: {$k}");
+    }
+});
+
+// ---- Terminabstimmung (FI-26) ----------------------------------------------
+
+test('buildSettings schaltet die Terminabstimmung ein', function () {
+    assertSame('1', buildSettings()['polls_enabled']);
+});
+
+test('buildPolls: zwei laufende und eine abgeschlossene Abstimmung, Zeiten nach dem Stichtag', function () {
+    foreach ([['2026-09-08', '12:00:00'], ['2026-12-02', '12:00:00'], ['2027-02-27', '23:00:00']] as [$day, $time]) {
+        $plan  = buildDemoPlan(20260908, $day, $time);
+        $polls = $plan['polls'];
+        $now   = "{$day} {$time}";
+        assertSame(3, count($polls), "{$day}: Anzahl");
+        assertSame(['open', 'open', 'closed'], array_column($polls, 'status'), "{$day}: Status");
+        assertSame(['joint', 'per_group', 'joint'], array_column($polls, 'mode'), "{$day}: Modus");
+
+        $tokens = array_column($polls, 'token');
+        assertSame(3, count(array_unique($tokens)), 'Token eindeutig');
+        foreach ($tokens as $token) {
+            assertTrue(preg_match('/^[0-9a-f]{32}$/D', $token) === 1, "Token: {$token}");
+        }
+        foreach ($polls as $poll) {
+            assertTrue($poll['created_at'] <= $now, "{$day}: Anlage in der Zukunft");
+            assertTrue($poll['closed_at'] === null || ($poll['closed_at'] <= $now && $poll['closed_at'] > $poll['created_at']), 'Abschluss');
+        }
+        // Laufende Abstimmungen laufen noch: Ablauf (UTC) liegt nach dem Lauf.
+        foreach (array_slice($polls, 0, 2) as $poll) {
+            assertTrue($poll['expires_at'] > $now, "{$day}: laufende Abstimmung ist abgelaufen");
+            assertSame(null, $poll['closed_at']);
+        }
+    }
+});
+
+test('buildPolls: Vorschlaege, Gruppen und Stimmen sind in sich stimmig', function () {
+    foreach ([20260908, 1, 42] as $seed) {
+        $plan = buildDemoPlan($seed, '2026-12-02', '12:00:00');
+        $pollIds    = array_column($plan['polls'], 'poll_id');
+        $mode       = array_column($plan['polls'], 'mode', 'poll_id');
+        $optionPoll = array_column($plan['poll_options'], 'poll_id', 'option_id');
+        $subgroup   = array_column($plan['groups'], 'is_subgroup', 'group_id');
+
+        foreach ($plan['poll_options'] as $o) {
+            assertTrue(in_array($o['poll_id'], $pollIds, true), 'Vorschlag ohne Abstimmung');
+            assertTrue($o['option_date'] > '2026-12-02', 'Vorschlag liegt nicht in der Zukunft');
+        }
+        foreach ($pollIds as $id) {
+            assertTrue(count(array_filter($plan['poll_options'], fn ($o) => $o['poll_id'] === $id)) >= 3, "Abstimmung {$id}: zu wenige Vorschlaege");
+        }
+
+        // Die Abstimmung je Gruppe geht ueber Register, die gemeinsamen ueber gewoehnliche Gruppen.
+        foreach ($plan['poll_groups'] as $g) {
+            $isSub = (int) $subgroup[$g['group_id']] === 1;
+            assertSame($mode[$g['poll_id']] === 'per_group', $isSub, "Gruppe {$g['group_id']} in Abstimmung {$g['poll_id']}");
+        }
+
+        $assigned = [];
+        foreach ($plan['member_group_assignments'] as $a) {
+            $assigned[$a['member_id'] . '-' . $a['group_id']] = true;
+        }
+        $pollGroups = [];
+        foreach ($plan['poll_groups'] as $g) {
+            $pollGroups[$g['poll_id']][$g['group_id']] = $g['group_name'];
+        }
+        $seen = [];
+        foreach ($plan['poll_votes'] as $v) {
+            $key = "{$v['poll_id']}-{$v['member_id']}-{$v['scope_group_id']}";
+            assertTrue(!isset($seen[$key]), "Stimme doppelt: {$key}");
+            $seen[$key] = true;
+            assertTrue(isset($pollGroups[$v['poll_id']][$v['group_id']]), 'Stimme aus einer Gruppe ausserhalb der Abstimmung');
+            assertTrue(isset($assigned[$v['member_id'] . '-' . $v['group_id']]), 'Mitglied steht nicht in der Gruppe, fuer die es stimmt');
+            assertSame($mode[$v['poll_id']] === 'per_group' ? $v['group_id'] : 0, $v['scope_group_id'], 'scope_group_id');
+        }
+        $voteIds    = array_column($plan['poll_votes'], 'poll_id', 'vote_id');
+        $choiceSeen = [];
+        foreach ($plan['poll_vote_choices'] as $c) {
+            assertTrue(isset($voteIds[$c['vote_id']]), 'Wahl ohne Stimme');
+            assertSame($voteIds[$c['vote_id']], $optionPoll[$c['option_id']] ?? null, 'Wahl verweist auf einen Vorschlag einer anderen Abstimmung');
+            assertTrue(!isset($choiceSeen[$c['vote_id'] . '-' . $c['option_id']]), 'Wahl doppelt');
+            $choiceSeen[$c['vote_id'] . '-' . $c['option_id']] = true;
+        }
+        foreach ($pollIds as $id) {
+            assertTrue(count(array_filter($plan['poll_votes'], fn ($v) => $v['poll_id'] === $id)) >= 5, "Abstimmung {$id}: zu wenige Stimmen");
+        }
+        // Je Register stimmt mindestens ein Mitglied: Die Abstimmung zeigt ihre Gliederung.
+        $perGroupVotes = array_filter($plan['poll_votes'], fn ($v) => $mode[$v['poll_id']] === 'per_group');
+        assertTrue(count(array_unique(array_column($perGroupVotes, 'group_id'))) >= 3, 'Register ohne Stimmen');
+    }
+});
+
+test('buildPolls: die abgeschlossene Abstimmung hat ihren Termin uebernommen, samt Zusagen', function () {
+    foreach ([20260908, 1, 42] as $seed) {
+        $plan   = buildDemoPlan($seed, '2026-12-02', '12:00:00');
+        $closed = array_values(array_filter($plan['polls'], fn ($p) => $p['status'] === 'closed'));
+        assertSame(1, count($closed));
+        assertSame(1, count($plan['poll_appointments']));
+        $link = $plan['poll_appointments'][0];
+        assertSame($closed[0]['poll_id'], $link['poll_id']);
+        assertSame(null, $link['group_id'], 'gemeinsame Abstimmung: keine Gruppe');
+
+        $appt = array_values(array_filter($plan['appointments'], fn ($a) => $a['appointment_id'] === $link['appointment_id']));
+        assertSame(1, count($appt), 'Termin fehlt im Plan');
+        $option = array_values(array_filter($plan['poll_options'], fn ($o) => $o['option_id'] === $link['option_id']));
+        assertSame($closed[0]['poll_id'], $option[0]['poll_id'], 'Vorschlag gehoert zu einer anderen Abstimmung');
+        assertSame($option[0]['option_date'], $appt[0]['date']);
+        assertSame($closed[0]['type_id'], $appt[0]['type_id']);
+        assertTrue($appt[0]['date'] > '2026-12-02', 'Termin liegt nicht in der Zukunft');
+
+        // Kein Gewinner mit weniger Stimmen als ein anderer Vorschlag.
+        $count = array_fill_keys(array_column(array_filter($plan['poll_options'], fn ($o) => $o['poll_id'] === $closed[0]['poll_id']), 'option_id'), 0);
+        foreach ($plan['poll_vote_choices'] as $c) {
+            if (isset($count[$c['option_id']])) {
+                $count[$c['option_id']]++;
+            }
+        }
+        assertSame(max($count), $count[$link['option_id']], 'uebernommen wurde nicht der Vorschlag mit den meisten Stimmen');
+
+        // Zusagen: nur Waehlende des Gewinners, mit Abschlusszeitpunkt, ohne doppelte Paare.
+        $yes = array_filter($plan['appointment_responses'], fn ($r) => $r['appointment_id'] === $appt[0]['appointment_id']);
+        assertTrue(count($yes) >= 3, 'zu wenige Zusagen');
+        $voteOf = array_column($plan['poll_votes'], 'member_id', 'vote_id');
+        $voters = [];
+        foreach ($plan['poll_vote_choices'] as $c) {
+            if ($c['option_id'] === $link['option_id']) {
+                $voters[$voteOf[$c['vote_id']]] = true;
+            }
+        }
+        $ids = [];
+        foreach ($yes as $r) {
+            assertSame('yes', $r['status']);
+            assertTrue(isset($voters[$r['member_id']]), 'Zusage ohne Stimme');
+            assertSame($closed[0]['closed_at'], $r['updated_at']);
+            $ids[] = $r['member_id'];
+        }
+        assertSame(count($ids), count(array_unique($ids)), 'Zusage doppelt');
+        $respIds = array_column($plan['appointment_responses'], 'response_id');
+        assertSame(count($respIds), count(array_unique($respIds)), 'response_id doppelt');
+    }
+});
+
+test('buildPolls: Abstimmungen aendern keine Ziehung der uebrigen Abschnitte', function () {
+    // Gewuerfelt wird zuletzt: Mitglieder und Anwesenheiten bleiben wie ohne Abstimmungen.
+    $plan  = buildDemoPlan(20260908, '2026-09-08', '23:59:59');
+    $r     = new DemoRandom(20260908);
+    $m     = buildMembers($r, '2026-09-08');
+    $appts = buildAppointments($r, '2026-09-08');
+    $recs  = buildRecords($r, $m['members'], $m['assignments'], $m['membership_dates'], $appts, buildAppointmentTypeGroups(), '2026-09-08');
+    assertSame($m['members'], $plan['members']);
+    assertSame($recs, $plan['records']);
+});
+
+test('buildPolls: gleicher Saat und Stichtag ergeben dieselben Abstimmungen samt Token', function () {
+    $a = buildDemoPlan(20260908, '2026-12-02', '12:00:00');
+    $b = buildDemoPlan(20260908, '2026-12-02', '12:00:00');
+    foreach (['polls', 'poll_options', 'poll_groups', 'poll_votes', 'poll_vote_choices', 'poll_appointments'] as $k) {
+        assertSame($a[$k], $b[$k], $k);
     }
 });

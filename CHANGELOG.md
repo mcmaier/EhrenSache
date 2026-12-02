@@ -9,6 +9,17 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Geändert
+
+- **Demo: Terminabstimmung vorzeigbar (FI-26).** Der Demo-Generator schaltet `polls_enabled` ein
+  (legt die Zeile an, falls die Migration sie nicht angelegt hat) und schreibt drei Beispiele
+  relativ zum Laufdatum: eine laufende gemeinsame Abstimmung mit Stimmenstand, eine laufende
+  je Register und eine abgeschlossene, deren Gewinner als Auftritt samt Zusagen übernommen ist.
+  Der Demo-Wächter lässt `poll_public` mit `action: read` durch, damit der Link die Abstimmung
+  zeigt; Abstimmen (`vote`) und Anlegen bleiben gesperrt. Die öffentliche Seite zeigt dort einen
+  Hinweis statt eines Fehlers; die Leseantwort trägt dafür das Feld `demo` (nur Demo `true`).
+  Auf dem Demo-Server müssen `private/demo/plan.php` und `seed.php` von Hand ersetzt werden.
+
 ## [1.24.0] – 2026-12-02
 
 ### Neu

@@ -106,6 +106,8 @@ ein Besucher kann die veröffentlichten Zugänge also nicht unbrauchbar machen.
 `private/demo/plan.php`), unabhängig von der Saat. M001 ist das Mitglied hinter `user@` — was
 ein Besucher an der Station stempelt, sieht er in der Check-in-App wieder.
 
+**Terminabstimmung (FI-26):** Der Generator schaltet `polls_enabled` ein und legt drei Beispiele an: zwei laufende (gemeinsam, je Register) und eine abgeschlossene mit übernommenem Auftritt. Die Links stehen im Dashboard unter der Abstimmungsliste (`…/abstimmung.html#<Token>`); die Token sind je Saat und Stichtag stabil. Die öffentliche Seite zeigt die Abstimmung, abstimmen sperrt der Wächter, die Seite weist darauf hin.
+
 ---
 
 ## 2. Einstellungen
@@ -159,6 +161,7 @@ einmal in der Datenbank prüfen.
 | Check-in, TOTP-Check-in, Kiosk | Import, Mailversand, API-Token erzeugen |
 | alles Lesen, einschließlich Export | Datenbereinigung (`cleanup`) |
 | | Kalender-Abo-Links (Feed antwortet `404`) |
+| Abstimmungen ansehen (Liste, öffentlicher Link) | Abstimmung anlegen, abstimmen |
 
 Maßgeblich sind die drei Listen in `private/helpers/demo_mode.php`. **Eine Ressource, die dort
 in keiner Liste steht, ist auch lesend gesperrt** — das ist Absicht, damit eine künftig neue

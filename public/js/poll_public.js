@@ -33,6 +33,7 @@ const done = byId('pollDone');
 const countsBox = byId('pollCounts');
 let revision;
 let optionTexts = new Map();
+let demo = false;
 
 async function request(action, data = {}) {
     const controller = new AbortController();
@@ -112,6 +113,9 @@ async function loadPoll() {
         form.hidden = false;
         done.hidden = true;
         status.textContent = '';
+        if (poll.demo) {
+            setDemo();
+        }
         return true;
     } catch {
         showMessage('Die Abstimmung konnte nicht geladen werden. Bitte lade die Seite erneut.');
@@ -140,7 +144,10 @@ form.addEventListener('submit', async event => {
             last_name: last,
             choices
         });
-        if (result.ok) {
+        if (result.demo) {
+            setDemo();
+            errorBox.textContent = DEMO_TEXT;
+        } else if (result.ok) {
             showDone(result.counts, choices.length);
         } else if (result.reload) {
             // Die Abstimmung wurde geändert: neu laden, Namen bleiben stehen.
@@ -161,7 +168,21 @@ form.addEventListener('submit', async event => {
     }
 });
 
+// Demo: Die Seite liest, abstimmen sperrt der Server. Hinweis statt Fehlermeldung.
+const DEMO_TEXT = 'Das ist die Demo: Hier kannst du dir die Abstimmung ansehen, aber nicht abstimmen.';
+
+function setDemo() {
+    demo = true;
+    status.textContent = DEMO_TEXT;
+    identity.disabled = true;
+    choiceFields.disabled = true;
+    byId('pollSubmit').disabled = true;
+}
+
 function setBusy(busy) {
+    if (demo) {
+        return;
+    }
     identity.disabled = busy;
     choiceFields.disabled = busy;
     byId('pollSubmit').disabled = busy;

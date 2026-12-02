@@ -4404,7 +4404,9 @@ Seit FI-26. Die Seite, die Mitglieder über den Abstimmungslink öffnen — **oh
 32-stellige Token (Hex) der Abstimmung ist der Zugang. Nur `POST` mit `Content-Type: application/json`,
 Rumpf höchstens 16 KiB, Antworten mit `Cache-Control: no-store`. Ist `polls_enabled` aus, ein Token
 unbekannt oder ungültig, antwortet jeder Aufruf `404` (nicht `FEATURE_DISABLED`). Die Antworten
-enthalten nie Namen von Mitgliedern. **Demo-Betrieb:** komplett gesperrt (`403`, `"demo": true`).
+enthalten nie Namen von Mitgliedern. **Demo-Betrieb:** `action: read` geht durch (die Seite zeigt die
+Beispiele der Demo), `action: vote` sperrt der Wächter (`403`, `"demo": true`); ein Aufruf ohne lesbare
+Aktion ebenfalls.
 
 Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
 
@@ -4425,14 +4427,16 @@ Alle Antworten tragen `success`; Fehler `{"success": false, "message": "…"}`.
       {"option_id": 42, "date": "2031-06-14", "start_time": "19:30", "end_time": "21:00"}
     ],
     "groups": [{"id": 3, "name": "Register Flöten"}],
-    "group_label": "Gruppe"
+    "group_label": "Gruppe",
+    "demo": false
   }
 }
 ```
 
 `group_label` beschriftet die Gruppenauswahl: die Bezeichnung der Untergruppen (Einstellung
 `subgroup_label`, z. B. „Register“), wenn alle Gruppen der Abstimmung Untergruppen sind, sonst
-„Gruppe“.
+„Gruppe“. `demo` ist nur auf einer Demo-Installation `true`; die Seite zeigt dann einen Hinweis und
+sperrt das Formular.
 
 `410`, wenn die Abstimmung abgelaufen oder abgeschlossen ist.
 

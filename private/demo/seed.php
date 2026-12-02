@@ -38,6 +38,14 @@ require_once __DIR__ . '/plan.php';
 const DEMO_MIN_SCHEMA = '1.24.0';
 
 /**
+ * Einstellungen, deren Zeile die Migration nicht anlegt und die writePlan() deshalb
+ * selbst anlegt, wenn sie fehlt: Schlüssel => [Typ, Kategorie, Beschreibung].
+ */
+const DEMO_CREATABLE_SETTINGS = [
+    'polls_enabled' => ['boolean', 'general', 'Terminabstimmung: Abstimmen ohne Konto über einen Link (setzt die Terminplanung voraus)'],
+];
+
+/**
  * Reihenfolge beim Leeren: Kinder vor Eltern.
  * system_settings fehlt bewusst — dort wird aktualisiert, nicht gelöscht.
  */
@@ -404,7 +412,17 @@ function writePlan(PDO $db, string $prefix, array $plan, string $password, ?stri
     $updateStmt = $db->prepare("UPDATE {$prefix}system_settings SET setting_value = ?, updated_by = NULL WHERE setting_key = ?");
     foreach ($plan['settings'] as $key => $value) {
         $existsStmt->execute([$key]);
-        if ((int) $existsStmt->fetchColumn() === 0) {
+        $missing = (int) $existsStmt->fetchColumn() === 0;
+        if ($missing && isset(DEMO_CREATABLE_SETTINGS[$key])) {
+            // Die Migration legt die Zeile dieses Schalters nicht an (ohne Zeile gilt der
+            // Default „aus“). Der Generator legt sie an, sonst bliebe die Funktion aus.
+            [$type, $category, $description] = DEMO_CREATABLE_SETTINGS[$key];
+            $db->prepare("INSERT INTO {$prefix}system_settings (setting_key, setting_value, setting_type, category, description) VALUES (?, ?, ?, ?, ?)")
+               ->execute([$key, $value, $type, $category, $description]);
+            $settingsWritten++;
+            continue;
+        }
+        if ($missing) {
             fwrite(STDERR, "Warnung: setting_key '{$key}' existiert nicht — übersprungen.\n");
             continue;
         }
@@ -494,6 +512,12 @@ function writePlan(PDO $db, string $prefix, array $plan, string $password, ?stri
     // appointment_responses, unverändert. Nach exceptions, weil exception_id
     // dorthin zeigen dürfte; der Plan setzt es durchweg auf null.
     $written['appointment_responses'] = insertRows($db, $prefix, 'appointment_responses', $plan['appointment_responses']);
+
+    // Terminabstimmung (FI-26), Eltern vor Kindern. Nach appointments und members
+    // (poll_appointments, poll_votes), appointment_types und member_groups.
+    foreach (['polls', 'poll_options', 'poll_groups', 'poll_votes', 'poll_vote_choices', 'poll_appointments'] as $pollTable) {
+        $written[$pollTable] = insertRows($db, $prefix, $pollTable, $plan[$pollTable]);
+    }
 
     // work_sessions: kein Feld active_member — es ist eine generierte
     // virtuelle Spalte (siehe Kommentar über buildWorkSessions() in

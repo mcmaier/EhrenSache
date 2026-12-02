@@ -81,6 +81,15 @@ test('Abstimmungsseite: Seite spricht nur poll_public an und sendet kein Cookie'
     assertSame(0, preg_match('/localStorage|sessionStorage|document\.cookie/', $js), 'Seite darf nichts speichern');
 });
 
+test('Abstimmungsseite: in der Demo Hinweis statt Fehler, Formular gesperrt', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/poll_public.js');
+    assertTrue(str_contains($js, 'poll.demo'), 'Seite wertet das Feld demo der Leseantwort nicht aus');
+    assertTrue(str_contains($js, 'result.demo'), 'Seite faengt die Demo-Sperre beim Abstimmen nicht ab');
+    assertTrue(str_contains($js, 'function setDemo'), 'setDemo() fehlt');
+    $handler = (string) sourceCode($plRoot . '/private/handlers/poll_public.php');
+    assertTrue(str_contains($handler, "'demo'") && str_contains($handler, 'demoModeActive()'), 'Leseantwort traegt kein demo');
+});
+
 test('Abstimmungsseite: .htaccess hat genau eine scharfe CSP und no-referrer', function () use ($plRoot) {
     $lines = preg_split('/\R/', (string) sourceCode($plRoot . '/public/.htaccess')) ?: [];
     $in = false;

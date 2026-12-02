@@ -513,3 +513,36 @@ test('writePlan schreibt subgroup_parents aus dem Plan', function () {
     assertSame(count($plan['subgroup_parents']), $written['subgroup_parents']);
     assertSame(count($plan['subgroup_parents']), (int) $db->query('SELECT COUNT(*) FROM test_subgroup_parents')->fetchColumn());
 });
+
+test('writePlan schreibt die Abstimmungen und legt den Schalter polls_enabled an, wenn die Zeile fehlt', function () {
+    $plan = buildDemoPlan(20260908, '2026-12-02', '12:00:00');
+    $db   = demoSeedCliPlanDb($plan);
+    // Migrierte Installation: Die Migration legt die Zeile nicht an.
+    $db->exec("DELETE FROM test_system_settings WHERE setting_key = 'polls_enabled'");
+    $db->exec('ALTER TABLE test_system_settings ADD COLUMN setting_type TEXT');
+    $db->exec('ALTER TABLE test_system_settings ADD COLUMN category TEXT');
+    $db->exec('ALTER TABLE test_system_settings ADD COLUMN description TEXT');
+
+    $written = writePlan($db, 'test_', $plan, 'probelauf');
+
+    $row = $db->query("SELECT setting_value, setting_type, category FROM test_system_settings WHERE setting_key = 'polls_enabled'")->fetch(PDO::FETCH_ASSOC);
+    assertSame(['setting_value' => '1', 'setting_type' => 'boolean', 'category' => 'general'], $row);
+    foreach (['polls', 'poll_options', 'poll_groups', 'poll_votes', 'poll_vote_choices', 'poll_appointments'] as $table) {
+        assertSame(count($plan[$table]), $written[$table], "written {$table}");
+        assertSame(count($plan[$table]), (int) $db->query("SELECT COUNT(*) FROM test_{$table}")->fetchColumn(), $table);
+    }
+});
+
+test('writePlan aktualisiert polls_enabled, wenn die Zeile vorhanden ist', function () {
+    $plan = buildDemoPlan(20260908, '2026-12-02', '12:00:00');
+    $db   = demoSeedCliPlanDb($plan);
+    writePlan($db, 'test_', $plan, 'probelauf');
+    assertSame('1', $db->query("SELECT setting_value FROM test_system_settings WHERE setting_key = 'polls_enabled'")->fetchColumn());
+    assertSame(1, (int) $db->query("SELECT COUNT(*) FROM test_system_settings WHERE setting_key = 'polls_enabled'")->fetchColumn());
+});
+
+test('DEMO_TABLES leert die Tabellen der Abstimmung vor ihren Eltern', function () {
+    $pos = fn (string $t) => array_search($t, DEMO_TABLES, true);
+    assertTrue($pos('poll_vote_choices') < $pos('poll_votes') && $pos('poll_votes') < $pos('polls'));
+    assertTrue($pos('poll_appointments') < $pos('appointments') && $pos('poll_appointments') < $pos('polls'));
+});

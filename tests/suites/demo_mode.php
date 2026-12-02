@@ -83,6 +83,36 @@ test('Kalender-Abo: in der Demo keine Abo-Links, Status lesbar (FI-8)', function
     assertSame(false, demoRequestAllowed('calendar_feed', 'DELETE'), 'calendar_feed DELETE');
 });
 
+test('Abstimmen ohne Konto: in der Demo nur Lesen (FI-26)', function () {
+    // Die Seite liest per POST. Lesen geht durch, Stimmen bleibt gesperrt: sonst
+    // fuellten Besucher fremde Abstimmungen.
+    assertTrue(demoRequestAllowed('poll_public', 'POST', 'read'), 'read');
+    assertSame(false, demoRequestAllowed('poll_public', 'POST', 'vote'), 'vote');
+    assertSame(false, demoRequestAllowed('poll_public', 'POST', 'Read'), 'Gross-/Kleinschreibung');
+    assertSame(false, demoRequestAllowed('poll_public', 'POST', ''), 'leere Aktion');
+    assertSame(false, demoRequestAllowed('poll_public', 'POST'), 'ohne Aktion');
+    assertSame(false, demoRequestAllowed('poll_public', 'PUT', 'read'), 'PUT read');
+    assertSame(false, demoRequestAllowed('poll_public', 'DELETE', 'read'), 'DELETE read');
+    assertTrue(demoRequestAllowed('poll_public', 'GET'), 'GET bleibt bekannt');
+    // Die Ausnahme gilt nur fuer poll_public.
+    assertSame(false, demoRequestAllowed('polls', 'POST', 'read'), 'polls POST read');
+    assertSame(false, demoRequestAllowed('cleanup', 'POST', 'read'), 'cleanup POST read');
+    assertSame(['poll_public' => ['read']], DEMO_POST_READ_ACTIONS);
+});
+
+test('Aktion aus dem Rumpf: nur eine Zeichenkette zaehlt', function () {
+    assertSame('read', demoActionFromBody('{"action":"read","token":"x"}'));
+    assertSame('vote', demoActionFromBody('{"action":"vote"}'));
+    assertSame(null, demoActionFromBody(false), 'kein Rumpf');
+    assertSame(null, demoActionFromBody(''), 'leer');
+    assertSame(null, demoActionFromBody('kein json'), 'kein JSON');
+    assertSame(null, demoActionFromBody('{"token":"x"}'), 'ohne action');
+    assertSame(null, demoActionFromBody('{"action":["read"]}'), 'Liste statt Zeichenkette');
+    assertSame(null, demoActionFromBody('{"action":true}'), 'bool');
+    assertSame(null, demoActionFromBody('"read"'), 'Zeichenkette statt Objekt');
+    assertSame(null, demoActionFromBody('{"action":"read","x":"' . str_repeat('a', 16400) . '"}'), 'zu lang');
+});
+
 // ---- Die drei Listen tragen die Last selbst -------------------------------
 
 test('Jede gesperrte Ressource weist jeden Schreibzugriff ab', function () {
@@ -230,6 +260,19 @@ test('Mit DEMO_MODE laesst der Waechter Erlaubtes durch', function () {
     $output = runPhpCodeInSubprocess($code);
 
     assertTrue(str_contains($output, 'DURCHGELASSEN'), 'Erlaubtes wurde abgewiesen: ' . $output);
+});
+
+test('Mit DEMO_MODE sperrt der Waechter poll_public ohne lesbaren Rumpf', function () {
+    // Im Unterprozess ist php://input leer: Kein action heisst Sperre. Das Lesen
+    // mit Rumpf deckt der Test der reinen Funktionen ab.
+    $helperFile = __DIR__ . '/../../private/helpers/demo_mode.php';
+    $code = "define('DEMO_MODE', true); require " . var_export($helperFile, true)
+          . "; demoGuard('poll_public', 'POST'); echo 'NICHT ERREICHT';";
+
+    $output = runPhpCodeInSubprocess($code);
+
+    assertTrue(str_contains($output, '"demo":true'), 'Demo-Antwort fehlt: ' . $output);
+    assertTrue(!str_contains($output, 'NICHT ERREICHT'), 'exit() hat nicht gegriffen');
 });
 
 // ---- demoModeActive faellt zur sicheren Seite -----------------------------
