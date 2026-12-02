@@ -5764,6 +5764,10 @@ async function savePoll(key) {
             showMessage('Die Abstimmung wurde zwischenzeitlich geändert. Bitte prüfe deine Auswahl und speichere erneut.', 'info');
         } else if (result.status === 410 || result.status === 404) {
             showMessage('Diese Abstimmung ist beendet.', 'info');
+        } else if (result.status === 403) {
+            // apiCall ersetzt die Servermeldung bei 403 durch einen Allgemeinsatz; hier
+            // zählt der Grund (Demo-Hinweis, nicht stimmberechtigt).
+            showMessage((result.data && result.data.message) || result.error || 'Die Stimme konnte nicht gespeichert werden.', 'error');
         } else {
             showMessage(result.error || 'Die Stimme konnte nicht gespeichert werden.', 'error');
         }

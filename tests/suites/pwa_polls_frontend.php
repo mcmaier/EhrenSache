@@ -179,3 +179,27 @@ test('Abstimmungskarte nutzt die Farben der Terminkarte, keine eigenen', functio
     $js = pollAppJs($pollRepo);
     assertTrue(str_contains(pollFunctionBody($js, 'pollCardEl'), "'response-card poll-card"), 'Die Karte traegt nicht die Klasse response-card');
 });
+
+test('savePoll zeigt bei 403 die Servermeldung statt des Allgemeinsatzes', function () use ($pollRepo) {
+    $body = pollFunctionBody(pollAppJs($pollRepo), 'savePoll');
+    $pos  = strpos($body, 'result.status === 403');
+    assertTrue($pos !== false, 'savePoll() behandelt 403 nicht eigens');
+    $branch = substr($body, $pos, 400);
+    assertTrue(str_contains($branch, 'result.data.message'), 'Servermeldung (data.message) wird bei 403 nicht angezeigt');
+});
+
+test('Abstimmungsbestaetigung hat genug Kontrast (eigene Textfarbe, nicht --success)', function () use ($pollRepo) {
+    $css = (string) sourceCode($pollRepo . '/public/checkin/css/style.css');
+    assertTrue(preg_match('/^\.poll-card__confirm\s*\{([^}]*)\}/m', $css, $m) === 1, '.poll-card__confirm fehlt');
+    assertTrue(str_contains($m[1], 'var(--success-text)'), '.poll-card__confirm nutzt nicht --success-text');
+    assertTrue(preg_match('/--success-text:\s*#([0-9a-fA-F]{6})/', $css, $c) === 1, '--success-text ist nicht definiert');
+    $lin = static function (int $v): float {
+        $s = $v / 255;
+        return $s <= 0.03928 ? $s / 12.92 : (($s + 0.055) / 1.055) ** 2.4;
+    };
+    $lum = static function (string $hex) use ($lin): float {
+        return 0.2126 * $lin((int) hexdec(substr($hex, 0, 2))) + 0.7152 * $lin((int) hexdec(substr($hex, 2, 2))) + 0.0722 * $lin((int) hexdec(substr($hex, 4, 2)));
+    };
+    $ratio = ($lum('f8f9fa') + 0.05) / ($lum($c[1]) + 0.05);
+    assertTrue($ratio >= 4.5, sprintf('Kontrast %.2f:1 unter 4,5:1', $ratio));
+});

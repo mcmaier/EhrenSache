@@ -67,7 +67,7 @@ function itemHtml(item) {
     if (item.kind === 'poll') {
         // Abstimmen geht nur in der Check-in-App: Hinweis ohne Aktion.
         const group = item.group_name ? ` · ${escapeHtml(item.group_name)}` : '';
-        return `<div class="open-item" data-kind="poll">
+        return `<div class="open-item open-item--hint" data-kind="poll">
             <span class="open-item__title">Abstimmung · ${escapeHtml(item.title)}${group}</span>
             <span class="open-item__meta">In der Check-in-App abstimmen · bis ${formatUtc(item.expires_at)}</span>
         </div>`;

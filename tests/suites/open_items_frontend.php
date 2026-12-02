@@ -188,3 +188,11 @@ test('Dashboard: Abstimmung zeigt Hinweis auf die Check-in-App, maskiert und ohn
     $block = substr($module, $start, (int) strpos($module, "item.kind === 'exception'", $start) - $start);
     assertTrue($block !== '' && !str_contains($block, '<button'), 'Abstimmungspunkt darf keinen Knopf tragen');
 });
+
+test('Dashboard: Abstimmungspunkt sieht nicht klickbar aus', function () use ($root) {
+    $module = (string) sourceCode($root . '/public/js/modules/open_items.js');
+    assertTrue(str_contains($module, 'class="open-item open-item--hint" data-kind="poll"'), 'Abstimmungspunkt ohne Modifikator open-item--hint');
+    $css = (string) sourceCode($root . '/public/css/components/cards.css');
+    assertTrue(preg_match('/\.open-item--hint\s*\{[^}]*cursor:\s*default/', $css) === 1, 'open-item--hint setzt cursor: default nicht');
+    assertTrue(preg_match('/\.open-item--hint:hover\s*\{[^}]*border-color:\s*var\(--border-light\)/', $css) === 1, 'open-item--hint hebt den Hover-Rand nicht auf');
+});

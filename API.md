@@ -3683,6 +3683,7 @@ leerer `items`-Liste und Zählung `0`. Andere Methoden als `GET` → `405`.
 | `exception` | `rejected` | `status = rejected`, Entscheidung höchstens 14 Tage her |
 | `work_session` | `pending` | eingereicht (`status = submitted`) und beendet; nur bei eingeschalteter Arbeitszeiterfassung |
 | `work_session` | `rejected` | `status = rejected`, Entscheidung höchstens 14 Tage her; nur bei eingeschalteter Arbeitszeiterfassung |
+| `poll` | `open` | offene Abstimmung (Terminabstimmung) der eigenen Gruppen ohne eigene Stimme; bei `per_group` ein Punkt je Abstimmung und Gruppe; nur bei eingeschaltetem `polls_enabled` |
 
 **Felder je Art:**
 
@@ -3691,12 +3692,15 @@ leerer `items`-Liste und Zählung `0`. Andere Methoden als `GET` → `405`.
   `title`, `date`, `start_time`, bei `rejected` zusätzlich `decided_at`
 - `work_session`: `id`, `activity_name`, `start_time`, `duration_minutes`, bei `rejected`
   zusätzlich `decided_at`
+- `poll`: `poll_id`, `group_id` (oder `null`), `title`, `group_name`, `expires_at` (UTC)
 
 **Keine Freitexte:** Begründung, Ablehnungsgrund und Notiz sind nicht enthalten — die Übersicht
 verweist nur, gelesen wird an der Zielstelle (`exceptions`, `work_sessions`).
 
 **Sortierung:** zuerst alle `open` nach `deadline` aufsteigend, dann alle `pending` nach Datum
-bzw. `start_time` aufsteigend, dann alle `rejected` nach `decided_at` absteigend.
+bzw. `start_time` aufsteigend, dann alle `rejected` nach `decided_at` absteigend. Abstimmungen
+(`poll`) zählen zu den `open`-Punkten und werden dort nach `expires_at` (UTC) statt nach
+`deadline` einsortiert.
 
 **Response:**
 ```json

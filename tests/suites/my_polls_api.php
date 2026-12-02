@@ -430,12 +430,32 @@ test('my_polls: Gerätekonto -> 403, Konto ohne Mitglied -> GET leer, POST 403',
             apiRequest('DELETE', 'users', ['token' => apiToken('admin'), 'query' => ['id' => $deviceId]]);
         }
 
-        // Der Test-Admin ist je nach Installation mit einem Mitglied verknüpft; nur ohne prüfbar.
-        if (apiMemberId('admin') === null) {
-            $res = mpApi('GET', null, 'admin');
+        // Eigenes Konto ohne Mitglied: unabhängig davon, ob der Test-Admin verknüpft ist.
+        $email    = 'ohne-mitglied-mp-' . uniqid() . '@example.invalid';
+        $password = 'Pruefung-' . bin2hex(random_bytes(6));
+        $userId   = null;
+        try {
+            $created = apiRequest('POST', 'users', ['token' => apiToken('admin'), 'body' => [
+                'email' => $email, 'password' => $password, 'role' => 'user', 'name' => 'Ohne Mitglied']]);
+            assertTrue(in_array($created['status'], [200, 201], true),
+                'Testkonto konnte nicht angelegt werden: ' . substr($created['raw'], 0, 200));
+            $userId = (int) ($created['body']['id'] ?? $created['body']['user_id'] ?? 0);
+            assertTrue($userId > 0, 'Antwort ohne Kennung des Testkontos: ' . substr($created['raw'], 0, 200));
+
+            $auth = apiRequest('POST', 'auth', ['body' => ['email' => $email, 'password' => $password]]);
+            assertStatus(200, $auth, 'Anmeldung des Testkontos');
+            assertSame(null, $auth['body']['user']['member_id'] ?? null, 'Vorbedingung: Konto ohne Mitglied');
+            $token = (string) $auth['body']['token'];
+
+            $res = apiRequest('GET', 'my_polls', ['token' => $token]);
             assertStatus(200, $res);
             assertSame([], $res['body']['data']);
-            assertStatus(403, mpApi('POST', ['poll_id' => 1, 'group_id' => null, 'revision' => 'x', 'choices' => []], 'admin'));
+            assertStatus(403, apiRequest('POST', 'my_polls', ['token' => $token,
+                'body' => ['poll_id' => 1, 'group_id' => null, 'revision' => 'x', 'choices' => []]]));
+        } finally {
+            if ($userId) {
+                apiRequest('DELETE', 'users', ['token' => apiToken('admin'), 'query' => ['id' => $userId]]);
+            }
         }
     });
 });
