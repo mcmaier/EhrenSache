@@ -15,7 +15,9 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   über mehrere Terminvorschläge an (je Gruppe oder gemeinsam für eine Terminart) und geben einen
   Link weiter (`…/abstimmung.html#<Token>`; das Token steht im Fragment und landet nicht in
   Protokollen oder Referrern). Mitglieder stimmen ohne Konto mit ihrem Namen ab. Beim Abschluss
-  entstehen die Termine, die Stimmen werden als Zusagen übernommen. Abschaltbar über
+  entstehen die Termine; die Stimmen werden nur als Zusagen übernommen, wenn die Verwaltung
+  „Stimmen als Zusagen übernehmen“ ankreuzt (Standard: aus, sonst entstehen keine
+  Rückmeldungen). Abschaltbar über
   `polls_enabled` (ab Werk aus, setzt Termine voraus), im Demo-Modus gesperrt. Neue Ressourcen
   `polls` (Verwaltung, Session und Bearer-Token) und `poll_public` (öffentlich) — siehe `API.md`.
   Eine neue Terminart beim Abschluss anzulegen bleibt Admins vorbehalten; Manager sehen einen

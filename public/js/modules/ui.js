@@ -26,8 +26,7 @@ import { registerActions } from './actions.js';
 import { forgetPendingLoads, sharedLoad } from './pending_loads.js';
 import {renderSystemSettings} from './settings.js';
 import {loadImportLogs} from './import_export.js';
-import { isFeatureOn } from './features.js';
-import { applyFeatureVisibility } from './features.js';
+import { isFeatureOn, applyFeatureVisibility } from './features.js';
 
 // ============================================
 // UI

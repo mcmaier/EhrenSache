@@ -308,7 +308,7 @@ test('Dashboard: Startabrufe in loadAllData haengen an den Schaltern', function 
               ['loadRecords()', "isFeatureOn('attendance')"], ['loadExceptions()', "isFeatureOn('attendance')"]] as [$call, $check]) {
         assertTrue(fuGuarded($body, $call, $check), "{$call} in loadAllData() ohne {$check}");
     }
-    assertTrue(str_contains($ui, "import { isFeatureOn } from './features.js';"), 'ui.js importiert isFeatureOn nicht');
+    assertTrue((bool) preg_match("#import\\s*\\{[^}]*\\bisFeatureOn\\b[^}]*\\}\\s*from\\s*'./features\\.js'#", $ui), 'ui.js importiert isFeatureOn nicht');
 });
 
 test('Dashboard: Kalender und Rueckmeldetabelle ohne Anwesenheitswerte, wenn die Anwesenheit aus ist', function () {

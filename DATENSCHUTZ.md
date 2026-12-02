@@ -772,9 +772,11 @@ stimmen **ohne Konto** ab, indem sie ihren Namen eingeben.
 - **Aufbewahrung:** Stimmen bleiben, bis die Abstimmung gelöscht wird (oder das Mitglied). Löschen
   Sie Abstimmungen nach dem Abschluss. Eine automatische Frist über die Aufräumfunktion gibt es
   noch nicht (`docs/OPEN-ITEMS.md`, OI-131).
-- **Beim Abschluss** entstehen reguläre Termine; wer für den gewählten Vorschlag gestimmt hat, wird
-  dort als „zugesagt“ eingetragen, sofern die Rückmeldung für die Terminart eingeschaltet ist
-  (Abschnitt 12 gilt dann für diese Zusagen).
+- **Beim Abschluss** entstehen reguläre Termine. Die Stimmen werden nur dann als Zusagen übernommen,
+  wenn die Verwaltung beim Abschluss „Stimmen als Zusagen übernehmen“ ankreuzt (Standard: aus) und
+  die Rückmeldung für die Terminart eingeschaltet ist; wer für den gewählten Vorschlag gestimmt hat,
+  wird dann als „zugesagt“ eingetragen (Abschnitt 12 gilt nur in diesem Fall). Ohne Haken entstehen
+  keine Rückmeldungen.
 - **Auskunft:** Stimmen sind dem Mitglied zugeordnet; sie gehören in die Auskunft, wenn ein Mitglied
   danach fragt, und werden mit dem Mitglied gelöscht.
 - **Demo-Modus:** Anlegen und öffentliche Teilnahme sind gesperrt.

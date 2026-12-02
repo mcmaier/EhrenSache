@@ -1383,6 +1383,28 @@ test('polls close: danach vote -> 410, PUT -> 409, Vorschau -> 409', function ()
     }
 });
 
+test('polls close: je Gruppe mit langem Titel und langem Gruppennamen -> Fallback-Titel auf 200 Zeichen gekürzt', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            plPdo()->prepare('UPDATE ' . plPrefix() . 'member_groups SET group_name = ? WHERE group_id = ?')
+                   ->execute(['PL1 ' . str_repeat('g', 70) . " {$world['suffix']}", $world['g1']]);
+            $t1 = plSingleGroupType($world, $world['g1'], 'G1');
+            $d = plOpenPoll($world, ['mode' => 'per_group', 'title' => str_repeat('t', 120), 'type_id' => null, 'group_ids' => [$world['g1']]]);
+            $o = $d['options'][1]['id'];
+            $item = ['group_id' => $world['g1'], 'option_id' => $o, 'type_id' => $t1];
+            assertStatus(200, plPreview($d['id'], [$item]), 'Vorschau ohne Titel');
+            $res = plClose($d['id'], [$item]);
+            assertStatus(201, $res);
+            $appt = plAppointment((int) $res['body']['appointments'][0]['appointment_id']);
+            $len = mb_strlen((string) $appt['title'], 'UTF-8');
+            assertTrue($len > 0 && $len <= 200, "Titel hat {$len} Zeichen");
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
+
 test('Aufraeumen polls_api: keine Testreste', function () {
     $prefix = plPrefix();
     $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}polls WHERE title IN ('Probenwochenende', 'Neuer Titel')");

@@ -525,7 +525,7 @@ function pollsCloseItems(PDO $db, $database, array $poll, $raw, bool $preview): 
 
         $title = $entry['title'] ?? null;
         if ($title === null) {
-            $title = $joint ? $poll['title'] : $poll['title'] . ' ' . $groups[$groupId];
+            $title = $joint ? $poll['title'] : rtrim(mb_substr($poll['title'] . ' ' . $groups[$groupId], 0, 200, 'UTF-8'));
         }
 
         $items[] = [
