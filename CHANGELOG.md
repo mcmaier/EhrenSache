@@ -9,7 +9,9 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
-### Hinzugefügt
+## [1.24.0] – 2026-12-02
+
+### Neu
 
 - **Terminabstimmung ohne Konto (FI-26).** Admin und Manager legen im Dashboard eine Abstimmung
   über mehrere Terminvorschläge an (je Gruppe oder gemeinsam für eine Terminart) und geben einen
@@ -24,10 +26,7 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Hinweis. Datenschutz: `DATENSCHUTZ.md` Abschnitt 13b (Restrisiko: der Link verrät, ob ein Name
   Mitglied ist; Stimmabgaben auf 30 je Minute und IP begrenzt). Idee und erste Umsetzung:
   Christian (chadam77), PR 13.
-  *Hinweis für die Release-Sitzung:* `pollsMigrate()` (`private/helpers/poll_schema.php`) in den
-  nächsten Migrationsschritt einhängen; `public/abstimmung.html` trägt `v<Version>/`-Pfade, die
-  das Suchen und Ersetzen beim Versionssprung mitnehmen muss (`tests/suites/assets.php` meldet
-  Vergessenes).
+  Der Migrationsschritt legt die sechs Tabellen der Abstimmung an.
 
 ### Geändert
 

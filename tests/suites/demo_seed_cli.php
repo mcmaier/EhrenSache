@@ -123,8 +123,15 @@ test('assertSchema wirft bei 1.22.2 (calendar_feeds fehlt)', function () {
     assertThrows(fn () => assertSchema($db, 'test_'));
 });
 
-test('assertSchema laesst einen Patchstand ueber dem Mindeststand durch', function () {
+test('assertSchema wirft bei 1.23.1 (Tabellen der Terminabstimmung fehlen)', function () {
+    // Seit 1.24.0 leert der Generator die Tabellen der Terminabstimmung; auf
+    // 1.23.1 fehlen sie.
     $db = demoSeedCliMakeSchemaDb(['1.23.1']);
+    assertThrows(fn () => assertSchema($db, 'test_'));
+});
+
+test('assertSchema laesst einen Patchstand ueber dem Mindeststand durch', function () {
+    $db = demoSeedCliMakeSchemaDb(['1.24.1']);
     assertSchema($db, 'test_');
 });
 
@@ -475,6 +482,23 @@ test('DEMO_TABLES leert member_group_history vor member_groups', function () {
 // FI-8: clearAll() schaltet die Fremdschluesselpruefung ab, ON DELETE CASCADE
 // greift dort nicht -- ein Abo-Link ueberlebte sonst die Ruecksetzung und gaelte
 // fuer das neu angelegte Konto mit derselben user_id (OI-128).
+// FI-26: Die Tabellen der Terminabstimmung verweisen auf Mitglieder, Gruppen,
+// Termine und Terminarten. clearAll() schaltet die Fremdschluesselpruefung ab --
+// stehengebliebene Zeilen zeigten sonst auf neu angelegte Saetze derselben ID.
+test('DEMO_TABLES leert die Tabellen der Terminabstimmung vor ihren Eltern', function () {
+    $order = ['poll_vote_choices', 'poll_votes', 'poll_appointments', 'poll_groups', 'poll_options', 'polls'];
+    $prev = -1;
+    foreach ($order as $t) {
+        $pos = array_search($t, DEMO_TABLES, true);
+        assertTrue($pos !== false, "{$t} fehlt in DEMO_TABLES");
+        assertTrue($pos > $prev, "{$t} steht vor einer Kindtabelle");
+        $prev = $pos;
+    }
+    foreach (['appointments', 'appointment_types', 'members', 'member_groups'] as $parent) {
+        assertTrue(array_search('polls', DEMO_TABLES, true) < array_search($parent, DEMO_TABLES, true), "polls muss vor {$parent} geleert werden");
+    }
+});
+
 test('DEMO_TABLES leert calendar_feeds vor users', function () {
     $pos = array_search('calendar_feeds', DEMO_TABLES, true);
     assertTrue($pos !== false, 'calendar_feeds fehlt in DEMO_TABLES');

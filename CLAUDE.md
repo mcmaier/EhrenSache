@@ -110,7 +110,7 @@ EhrenSache/
 │   │   ├── open_items.php      # Offene Punkte je Mitglied, FI-17
 │   │   ├── ical.php            # ICS-Erzeugung
 │   │   ├── calendar_feed_schema.php # Tabelle calendar_feeds anlegen, für den Migrationsschritt
-│   │   ├── polls.php, poll_schema.php # Fachlogik Terminabstimmung; pollsMigrate() legt die Tabellen an (noch nicht in einem Migrationsschritt)
+│   │   ├── polls.php, poll_schema.php # Fachlogik Terminabstimmung; pollsMigrate() legt die Tabellen an (Migrationsschritt 1.23.1 → 1.24.0)
 │   │   ├── appointment_create.php # appointmentCheck()/appointmentCreate(), von POST appointments und polls genutzt
 │   │   ├── migrations.php      # Ausführung der Migrationskette
 │   │   ├── version.php         # Liest version.json

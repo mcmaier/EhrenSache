@@ -45,7 +45,7 @@ durchschlägt.
 | [FI-5](#fi-5--pin-anmeldung-am-auth-gerät) | PIN-Anmeldung am Auth-Gerät — **umgesetzt in 1.3.0** | mittel | M | FI-4 |
 | [FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push) | Benachrichtigungskanal (E-Mail, Web-Push) | hoch | M | — |
 | [FI-7](#fi-7--terminserien-für-wiederkehrende-proben) | Terminserien für wiederkehrende Proben — **umgesetzt in 1.11.0** | hoch | M | — |
-| [FI-8](#fi-8--kalender-abo-ics-feed) | Kalender-Abo (ICS-Feed) — **umgesetzt auf `feat/fi-8-ics-abo`, unveröffentlicht** | mittel | S | — |
+| [FI-8](#fi-8--kalender-abo-ics-feed) | Kalender-Abo (ICS-Feed) — **umgesetzt in 1.23.0** | mittel | S | — |
 | [FI-9](#fi-9--dienst--und-schichtplanung-für-veranstaltungen) | Dienst- und Schichtplanung für Veranstaltungen — **erstes Bedarfssignal 2026-11-20** | mittel | L | FI-1 (erfüllt), FI-6 für die Wirkung |
 | [FI-10](#fi-10--jubiläen-und-ehrungen-automatisch-ermitteln) | Jubiläen und Ehrungen automatisch ermitteln | mittel | S | — |
 | [FI-11](#fi-11--mehrsprachigkeit-der-oberfläche) | Mehrsprachigkeit der Oberfläche | niedrig | L | — |
@@ -61,9 +61,9 @@ durchschlägt.
 | [FI-21](#fi-21--aufgaben-mit-zuweisung-und-fälligkeit) | Aufgaben mit Zuweisung und Fälligkeit | niedrig | L | FI-6 |
 | [FI-22](#fi-22--musikstücke-und-programme) | Musikstücke und Programme | niedrig | L | — |
 | [FI-23](#fi-23--ort-und-ende-am-termin) | Ort und Ende am Termin (rein informativ) — **umgesetzt in 1.10.0** | mittel | M | — |
-| [FI-24](#fi-24--freigaben-in-der-check-in-app) | Freigaben in der Check-in-App (Anträge außerhalb des Zeitfensters) — **umgesetzt, unveröffentlicht** | mittel | M | — |
+| [FI-24](#fi-24--freigaben-in-der-check-in-app) | Freigaben in der Check-in-App (Anträge außerhalb des Zeitfensters) — **umgesetzt in 1.23.0** | mittel | M | — |
 | [FI-25](#fi-25--docker-als-zweiter-auslieferungsweg) | Docker als zweiter Auslieferungsweg | niedrig² | S/M | — |
-| [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin | mittel | M | FI-1, FI-6 für die Wirkung |
+| [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin — **ohne Konto umgesetzt in 1.24.0**, Check-in-App offen | mittel | M | FI-1, FI-6 für die Wirkung |
 | [FI-27](#fi-27--begleit-plugin-für-wordpress) | Begleit-Plugin für WordPress (Termine auf der Vereinsseite) | mittel | S/M | — |
 
 ¹ hoch in Kombination mit [FI-1](#fi-1--terminzusage-im-vorfeld), für sich allein mittel.
@@ -269,7 +269,7 @@ oben; der dritte bleibt offen, falls Variante C je verfolgt wird):
 ---
 
 ### FI-26 · Terminabstimmung mit Übernahme in den Termin
-**Stand 2026-12-01: umgesetzt ohne Konto** (Spec
+**Stand 2026-12-01: umgesetzt ohne Konto, veröffentlicht mit 1.24.0** (Spec
 `docs/superpowers/specs/2026-12-01-terminabstimmung-design.md`, Zweig `feat/terminabstimmung`,
 Grundlage PR 13): Link mit Namenseingabe, Abschluss erzeugt Termine samt Zusagen. **Offen bleibt**
 das Abstimmen in der Check-in-App (angemeldet, ohne Namenseingabe) und die Benachrichtigung
