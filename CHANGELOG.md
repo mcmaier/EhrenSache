@@ -42,6 +42,13 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **Terminart mit unbekannter Gruppe: HTTP 200 mit PHP-Fehlertext und halb angelegte Terminart.**
+  `POST` und `PUT` auf `appointment_types` mit einer nicht vorhandenen oder ungültigen Gruppen-ID in
+  `group_ids` scheiterten am Fremdschlüssel als ungefangene Exception; die Terminart blieb ohne
+  Zuordnung bestehen, bei `is_default` war der bisherige Standard schon abgewählt. Der Server prüft
+  `group_ids` jetzt vorab und antwortet `400` mit JSON-Meldung; Terminart, Standardmarkierung und
+  Gruppenzuordnung werden in einer Transaktion geschrieben.
+
 - **Dashboard: Abmeldung wegen Inaktivität nach Export, Import oder Logo-Upload.** Diese
   Vorgänge laufen am gemeinsamen API-Aufruf vorbei und verlängerten nur die Sitzung auf dem
   Server, nicht den Countdown oben rechts. Nach einem langen Import konnte das Dashboard
