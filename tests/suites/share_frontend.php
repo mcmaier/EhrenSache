@@ -27,6 +27,16 @@ test('Dashboard: Teilen-Knoepfe und Dialog vorhanden', function () use ($shfRoot
         'WhatsApp-Link mit rel="noopener" fehlt');
 });
 
+test('Linkkasten der Abstimmung: eine Rasterspalte je Element (Feld, Kopieren, Teilen)', function () use ($shfRoot) {
+    $html = (string) sourceCode($shfRoot . '/public/index.html');
+    assertTrue((bool) preg_match('/<div class="poll-link">(.*?)<\/div>/s', $html, $box), 'Linkkasten fehlt');
+    $items = preg_match_all('/<(input|button)\b/', $box[1]);
+    $css = (string) sourceCode($shfRoot . '/public/css/sections/polls.css');
+    assertTrue((bool) preg_match('/\.poll-link\s*\{[^}]*grid-template-columns:\s*([^;]+);/', $css, $cols), 'Rasterspalten fehlen');
+    $tracks = preg_match_all('/minmax\([^)]*\)|\bauto\b|\d+(?:fr|px|rem|em)/', $cols[1]);
+    assertSame($items, $tracks, 'Spalten im Raster: ' . $cols[1]);
+});
+
 test('share.js: navigator.share mit text, wa.me kodiert, AbortError still, nichts auf window', function () use ($shfRoot) {
     $js = (string) sourceCode($shfRoot . '/public/js/modules/share.js');
     assertTrue(str_contains($js, 'export function openShareDialog('), 'openShareDialog fehlt');
