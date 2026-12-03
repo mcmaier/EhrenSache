@@ -94,6 +94,15 @@ test('staffing: Verwalter bekommt Besetzung je Register, Mitglied nicht', functi
         assertStatus(200, $one);
         assertTrue(!array_key_exists('staffing', $one['body']), 'staffing darf in der Einzelantwort nicht mehr stehen');
 
+        // FI-28: Teilen-Text fuer Verwalter -- Doppelspieler m2 (maybe) zaehlt in Kla und Sax, keine Namen
+        $share = $one['body']['share'] ?? null;
+        assertTrue(is_array($share), 'Verwalter: share fehlt in der Einzelantwort: ' . $one['raw']);
+        assertTrue(str_contains($share['text'], "RST Kla {$s} 1 von 2"), 'Kla: ' . $share['text']);
+        assertTrue(str_contains($share['text'], "RST Sax {$s} 0 von 1"), 'Sax: ' . $share['text']);
+        assertTrue(!str_contains($share['text'], 'Rst'), 'Kein Name eines Mitglieds im Text');
+        assertTrue(str_ends_with($share['url'], "/checkin/#rueckmeldung={$apt}"), 'URL: ' . $share['url']);
+        assertTrue(str_ends_with($share['text'], $share['url']), 'Link steht am Ende des Texts');
+
         // Listenantwort (Check-in-App), Verwalter: Namensliste fuer die Besetzung
         $list = apiRequest('GET', 'appointment_responses', ['token' => apiToken('manager'), 'query' => ['upcoming' => 1, 'with_info' => 1]]);
         assertStatus(200, $list);
@@ -123,15 +132,26 @@ test('staffing: Verwalter bekommt Besetzung je Register, Mitglied nicht', functi
         // Terminart ohne "Namen sichtbar": der Verwalter bekommt die Liste trotzdem
         assertTrue($item2 !== null && is_array($item2['members'] ?? null), 'Verwalter: members fehlen bei Terminart ohne sichtbare Namen');
 
+        // FI-28: share auch in der Listenantwort der App, nicht an Infokarten
+        assertTrue(is_array($item['share'] ?? null), 'Verwalter: share fehlt in der Listenantwort');
+        assertTrue(is_array($item2['share'] ?? null), 'Verwalter: share fehlt bei Terminart ohne sichtbare Namen');
+        foreach ($list['body']['appointments'] as $a) {
+            if (!($a['appointment']['responses_enabled'] ?? true)) {
+                assertTrue(!array_key_exists('share', $a), 'Infokarte ohne Rueckmeldung darf kein share haben');
+            }
+        }
+
         // Mitglied: nie, auch nicht bei sichtbaren Namen
         $u1 = apiRequest('GET', 'appointment_responses', ['token' => apiToken('user'), 'query' => ['appointment_id' => $apt]]);
         assertStatus(200, $u1);
         assertTrue(!array_key_exists('staffing', $u1['body']), 'Mitglied darf staffing nicht sehen (Einzelantwort)');
         assertTrue(is_array($u1['body']['members'] ?? null), 'Mitglied sieht bei sichtbaren Namen die Liste');
+        assertTrue(!array_key_exists('share', $u1['body']), 'Mitglied bekommt kein share (Einzelantwort)');
         $u2 = apiRequest('GET', 'appointment_responses', ['token' => apiToken('user'), 'query' => ['upcoming' => 1, 'with_info' => 1]]);
         assertStatus(200, $u2);
         foreach ($u2['body']['appointments'] as $a) {
             assertTrue(!array_key_exists('staffing', $a), 'Mitglied darf staffing nicht sehen (Liste)');
+            assertTrue(!array_key_exists('share', $a), 'Mitglied bekommt kein share (Liste), auch bei sichtbaren Namen');
             if ((int) $a['appointment']['appointment_id'] === $apt2) {
                 assertTrue(!array_key_exists('members', $a), 'Mitglied ohne sichtbare Namen: members in der Liste');
             }
@@ -177,5 +197,27 @@ test('staffing: Verwalter bekommt Besetzung je Register, Mitglied nicht', functi
         if ($restoreErrors !== [] && !isset($failure)) {
             throw new RuntimeException(implode('; ', $restoreErrors));
         }
+    }
+});
+
+test('share: kein Teilen-Text nach Beginn des Termins', function () {
+    $s   = uniqid();
+    $ids = ['appointments' => [], 'groups' => [], 'types' => []];
+    try {
+        $g = $ids['groups'][] = rstCreate('member_groups', ['group_name' => "RSB G {$s}"]);
+        $t = $ids['types'][]  = rstCreate('appointment_types', ['type_name' => "RSB {$s}", 'is_default' => 0,
+            'color' => '#667eea', 'group_ids' => [$g], 'responses_enabled' => 1]);
+        $begin = strtotime('-1 hour');
+        $apt = $ids['appointments'][] = rstCreate('appointments', ['title' => "RSB {$s}", 'date' => date('Y-m-d', $begin),
+            'start_time' => date('H:i:00', $begin), 'type_id' => $t]);
+
+        $one = apiRequest('GET', 'appointment_responses', ['token' => apiToken('manager'), 'query' => ['appointment_id' => $apt]]);
+        assertStatus(200, $one);
+        assertSame(true, $one['body']['started'], 'Termin sollte begonnen haben');
+        assertTrue(!array_key_exists('share', $one['body']), 'Nach Beginn kein share');
+    } finally {
+        foreach ($ids['appointments'] as $id) { apiRequest('DELETE', 'appointments', ['token' => apiToken('admin'), 'query' => ['id' => $id]]); }
+        foreach ($ids['types'] as $id)        { apiRequest('DELETE', 'appointment_types', ['token' => apiToken('admin'), 'query' => ['id' => $id]]); }
+        foreach ($ids['groups'] as $id)       { apiRequest('DELETE', 'member_groups', ['token' => apiToken('admin'), 'query' => ['id' => $id]]); }
     }
 });

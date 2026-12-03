@@ -1520,3 +1520,35 @@ test('Aufraeumen polls_api: keine Testreste', function () {
     $stmt = plPdo()->query("SELECT COUNT(*) FROM {$prefix}appointments WHERE title LIKE 'PL-%'");
     assertSame(0, (int) $stmt->fetchColumn(), 'Testtermine übrig');
 });
+
+test('polls: Detail offen hat share (FI-28), beendet nicht, Liste nie', function () {
+    $world = plWorld();
+    try {
+        plWithFeature(function () use (&$world) {
+            $res = plCreate($world);
+            assertStatus(201, $res);
+            $id    = (int) $res['body']['id'];
+            $token = (string) $res['body']['token'];
+
+            $d = plApi('admin', 'GET', ['id' => $id])['body']['data'];
+            assertTrue(is_array($d['share'] ?? null), 'share fehlt bei offener Abstimmung');
+            assertTrue(str_ends_with($d['share']['url'], '/abstimmung.html#' . $token), 'URL: ' . $d['share']['url']);
+            assertSame("Abstimmung: Probenwochenende\nBitte bis einschließlich Mi, 11.06. abstimmen:\n" . $d['share']['url'],
+                $d['share']['text']);
+
+            $list = plApi('admin', 'GET')['body']['data']['polls'];
+            foreach ($list as $p) {
+                assertTrue(!array_key_exists('share', $p), 'Liste ohne share');
+            }
+
+            $prefix = plPrefix();
+            plPdo()->prepare("UPDATE {$prefix}polls SET expires_at = ? WHERE poll_id = ?")
+                   ->execute([gmdate('Y-m-d H:i:s', time() - 3600), $id]);
+            $ended = plApi('admin', 'GET', ['id' => $id])['body']['data'];
+            assertSame('ended', $ended['state']);
+            assertTrue(!array_key_exists('share', $ended), 'Beendete Abstimmung ohne share');
+        });
+    } finally {
+        plDropWorld($world);
+    }
+});
