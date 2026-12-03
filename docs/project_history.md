@@ -13,7 +13,7 @@ eine Grundsatzentscheidung fällt oder eine alte gekippt wird.
 **Wenn Historie und heutiger Stand auseinandergehen, gilt der Code.** Wo eine Entscheidung
 später korrigiert wurde, steht das unter „heute" direkt dabei.
 
-**Stand:** 2026-12-01 · **Quelle:** verdichtete Projektchats bis 2026-04-15; ab da liegt die
+**Stand:** 2026-12-03 · **Quelle:** verdichtete Projektchats bis 2026-04-15; ab da liegt die
 Historie in `git log`, `CHANGELOG.md` und `docs/` — nur Grundsatzentscheidungen dieser Zeit
 stehen hier, in Kapitel 12
 
@@ -419,6 +419,7 @@ Kurzfassung für den Alltag — alles oben begründet:
 | Vererbung zwischen Register und Gruppe (Terminarten, Sichtbarkeit) | schlägt in Erwartung, Cross-Filtering und Statistik durch; die Zuordnung Register → Gruppen (2026-10-02) genügt, Kapitel 12 |
 | Zeitraum-Spalten an jeder Zuordnung; bearbeitbarer Verlauf; geplante Wechsel in der Zukunft | der heutige Stand bleibt unverändert lesbar, Verlauf nur über „Änderung gilt ab“, keine Zukunftsdaten (2026-10-05, Kapitel 12) |
 | Register zu genau einer Gruppe; Gruppen bestehender Register ableiten | Register haben Mitglieder aus Aktiven und Jugend; keine Zählregel trennt Vorstand von Jugend (2026-10-02) |
+| Versand über die WhatsApp Business Platform (Cloud API von Meta) oder inoffizielle WhatsApp-Brücken | je Verein eigenes Meta-Business-Konto, Kosten je Nachricht, Telefonnummern aller Mitglieder mit Einwilligung, Daten an Meta in die USA, kein Posten in bestehende Gruppen; Brücken verstoßen gegen die Nutzungsbedingungen und brauchen einen Dauerdienst. Stattdessen Teilen über das Gerät (FI-28 in `FEATURE-IDEAS.md`, 2026-12-03) |
 
 ---
 
