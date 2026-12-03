@@ -745,8 +745,21 @@
     font-size: 14px;
     resize: vertical;
 }
-.share-modal .modal-footer a.btn-secondary {
+/* Kompakte Knoepfe mit Icon; der Tooltip (title) erklaert, was passiert */
+.share-action {
     display: inline-flex;
     align-items: center;
+    gap: var(--spacing-xs);
+    min-height: 32px;
+    margin: 0;
+    padding: 4px var(--spacing-md);
+    font-size: 13px;
     text-decoration: none;
+    white-space: nowrap;
+}
+.share-action[hidden] {
+    display: none;
+}
+.share-modal .modal-footer {
+    flex-wrap: wrap;
 }

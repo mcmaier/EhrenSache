@@ -27,6 +27,23 @@ test('Dashboard: Teilen-Knoepfe und Dialog vorhanden', function () use ($shfRoot
         'WhatsApp-Link mit rel="noopener" fehlt');
 });
 
+test('Teilen-Dialog: kompakte Knoepfe mit Icon und Tooltip', function () use ($shfRoot) {
+    $html = (string) sourceCode($shfRoot . '/public/index.html');
+    assertTrue((bool) preg_match('/id="shareModal".*?<div class="modal-footer">(.*?)<\/div>/s', $html, $footer), 'Footer fehlt');
+    $count = preg_match_all('/<(button|a)\b[^>]*>/', $footer[1], $tags);
+    assertSame(4, $count, 'Teilen, Kopieren, WhatsApp, Schliessen');
+    foreach ($tags[0] as $tag) {
+        assertTrue(str_contains($tag, 'share-action'), "Klasse share-action fehlt: {$tag}");
+        assertTrue((bool) preg_match('/title="[^"]{8,}"/', $tag), "Tooltip fehlt: {$tag}");
+    }
+    assertSame(4, preg_match_all('/<span aria-hidden="true">[^<]+<\/span>/', $footer[1]), 'Icon je Knopf, fuer Screenreader verborgen');
+    $css = (string) sourceCode($shfRoot . '/public/css/components/modals.css');
+    assertTrue((bool) preg_match('/\.share-action\s*\{[^}]*min-height:\s*(\d+)px/', $css, $m), 'share-action ohne min-height');
+    assertTrue((int) $m[1] < 39, 'kleiner als btn-secondary (39px)');
+    // display: inline-flex wuerde sonst das hidden des Teilen-Knopfs ueberstimmen
+    assertTrue((bool) preg_match('/\.share-action\[hidden\]\s*\{[^}]*display:\s*none/', $css), 'share-action[hidden] muss verborgen bleiben');
+});
+
 test('Linkkasten der Abstimmung: eine Rasterspalte je Element (Feld, Kopieren, Teilen)', function () use ($shfRoot) {
     $html = (string) sourceCode($shfRoot . '/public/index.html');
     assertTrue((bool) preg_match('/<div class="poll-link">(.*?)<\/div>/s', $html, $box), 'Linkkasten fehlt');
