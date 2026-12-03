@@ -6161,10 +6161,48 @@ function managerActionsHtml(item) {
     if (!isPwaManager() || item.started) return '';
     const id = Number(item.appointment.appointment_id);
     const off = navigator.onLine ? '' : ' disabled';
+    // FI-28: Teilen nur, wenn der Server einen Text liefert (nicht an Infokarten).
+    const share = item.share
+        ? `<button type="button" class="response-card__share" data-appointment-id="${id}"${off}>Teilen</button>`
+        : '';
     return `
         <div class="response-card__manage">
+            ${share}
             <button type="button" class="response-card__edit" data-appointment-id="${id}"${off}>✎ Bearbeiten</button>
         </div>`;
+}
+
+/**
+ * Teilen in Messenger (FI-28): Text ins Teilen-Menue des Geraets, sonst in die
+ * Zwischenablage. Muss direkt aus dem Klick laufen -- ein await davor kostet
+ * die Nutzergeste, und Safari verweigert dann das Menue. Der Link steht im Text.
+ */
+function shareResponseText(text) {
+    if (typeof navigator.share === 'function') {
+        navigator.share({ text }).catch((err) => {
+            if (err?.name !== 'AbortError') {
+                showMessage('Teilen nicht möglich', 'error');
+            }
+        });
+        return;
+    }
+    // Rueckfall wie im Dashboard: Die Clipboard-API kann fehlen oder verweigert werden.
+    const fallback = () => {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.className = 'share-copy-buffer';
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        showMessage(ok ? 'Text kopiert' : 'Teilen wird von diesem Gerät nicht unterstützt', ok ? 'success' : 'error');
+    };
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => showMessage('Text kopiert', 'success'), fallback);
+        return;
+    }
+    fallback();
 }
 
 /**
@@ -6363,6 +6401,12 @@ async function onResponsesClick(event) {
     // setzt eine Rueckmeldekarte mit Bemerkungsfeld voraus.
     if (btn.classList.contains('response-card__edit')) {
         showEditAppointmentModal('responses', appointmentId);
+        return;
+    }
+
+    // Teilen (FI-28) -- ebenfalls vor jedem await, wegen der Nutzergeste.
+    if (btn.classList.contains('response-card__share')) {
+        if (item.share?.text) shareResponseText(item.share.text);
         return;
     }
 

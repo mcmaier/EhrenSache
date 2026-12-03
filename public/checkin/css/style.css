@@ -3303,11 +3303,13 @@ details.response-card[open] > .response-card__summary .response-card__meta::afte
    uebrigen Kartenknoepfe; rechts, damit er nicht mit den Antwortknoepfen
    verwechselt wird. */
 .response-card__manage {
+    gap: 8px;
     display: flex;
     justify-content: flex-end;
     margin-top: 10px;
 }
 
+.response-card__share,
 .response-card__edit {
     padding: 8px 12px;
     border: 1px solid var(--border);
@@ -3651,4 +3653,12 @@ details.response-card[open] > .response-card__summary .response-card__meta::afte
     flex-basis: 100%;
     font-size: 0.85em;
     color: var(--text-light);
+}
+
+/* Teilen (FI-28): unsichtbares Textfeld fuer den Kopier-Rueckfall */
+.share-copy-buffer {
+    position: fixed;
+    top: 0;
+    left: -9999px;
+    opacity: 0;
 }
