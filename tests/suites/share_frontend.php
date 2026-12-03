@@ -76,6 +76,12 @@ test('share.js: Fokus in den Dialog (Kopieren), gefangen, beim Schliessen zuruec
     assertTrue((bool) preg_match('/if \(!releaseFocus\w*\)\s*\{?\s*return/', $close[1]), 'Schliessen ist nicht idempotent');
 });
 
+test('polls.js: Linkfeld nimmt die Adresse aus share.url (wie der Teilen-Text, BASE_URL)', function () use ($shfRoot) {
+    $js = (string) sourceCode($shfRoot . '/public/js/modules/polls.js');
+    assertTrue((bool) preg_match('/view\.link\.value = [^;]*poll\.share\?\.url/', $js),
+        'Linkfeld und Teilen-Text koennen sonst verschiedene Adressen zeigen');
+});
+
 test('polls.js und responses.js reichen nur share weiter', function () use ($shfRoot) {
     foreach (['polls.js', 'responses.js'] as $file) {
         $js = (string) sourceCode($shfRoot . '/public/js/modules/' . $file);

@@ -112,7 +112,11 @@ function stateBadge(state) {
     return `<span class="status-badge ${css}">${escapeHtml(label)}</span>`;
 }
 
-/** Oeffentlicher Link, aufgebaut wie der PWA-Link (devices.js). */
+/**
+ * Oeffentlicher Link, aufgebaut wie der PWA-Link (devices.js). Nur Rueckfall:
+ * Massgeblich ist share.url vom Server (BASE_URL), damit Linkfeld und
+ * Teilen-Text dieselbe Adresse zeigen (FI-28).
+ */
 function pollLink(token) {
     const base = window.location.origin + window.location.pathname.replace('index.html', '');
     return base + 'abstimmung.html#' + token;
@@ -257,7 +261,7 @@ function renderResults() {
     view.status.textContent = `Abstimmung ${mode}, ${stateText}.`;
 
     view.linkBox.hidden = poll.state !== 'open';
-    view.link.value = poll.state === 'open' ? pollLink(poll.token) : '';
+    view.link.value = poll.state === 'open' ? (poll.share?.url ?? pollLink(poll.token)) : '';
     view.openClose.hidden = poll.status === 'closed';
     view.openDeadline.hidden = poll.status === 'closed';
 
