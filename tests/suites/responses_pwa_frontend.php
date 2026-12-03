@@ -514,10 +514,18 @@ test('PWA FI-28: shareResponseText mit navigator.share, Rueckfall Zwischenablage
     $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'shareResponseText');
     assertTrue(str_contains($rumpf, 'navigator.share({ text'), 'Link steht im Text, nicht in url');
     assertTrue(str_contains($rumpf, 'AbortError'), 'Abbruch muss still bleiben');
-    assertTrue(str_contains($rumpf, 'navigator.clipboard'), 'Rueckfall Zwischenablage fehlt');
+    assertTrue(str_contains($rumpf, 'copyResponseText(text'), 'Ohne navigator.share kein Rueckfall auf Kopieren');
+    $kopie = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'copyResponseText');
+    assertTrue(str_contains($kopie, 'navigator.clipboard'), 'Rueckfall Zwischenablage fehlt');
 });
 
 test('PWA FI-28: verweigerte Zwischenablage faellt auf execCommand zurueck', function () use ($rspRoot) {
-    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'shareResponseText');
+    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'copyResponseText');
     assertTrue(str_contains($rumpf, "execCommand('copy')"), 'Rueckfall execCommand fehlt (Clipboard-API kann verweigert werden)');
+});
+
+test('PWA FI-28: gescheitertes Teilen (kein Abbruch) faellt auf Kopieren zurueck', function () use ($rspRoot) {
+    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'shareResponseText');
+    assertTrue((bool) preg_match('/\.catch\(\(err\) => \{.*?AbortError.*?copyResponseText\(text/s', $rumpf),
+        'Im catch von navigator.share fehlt der Rueckfall auf copyResponseText');
 });

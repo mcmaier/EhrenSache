@@ -6180,13 +6180,29 @@ function managerActionsHtml(item) {
 function shareResponseText(text) {
     if (typeof navigator.share === 'function') {
         navigator.share({ text }).catch((err) => {
+            // Abbruch durch den Nutzer bleibt still. Jedes andere Scheitern
+            // (etwa NotAllowedError) legt den Text wenigstens in die
+            // Zwischenablage -- ohne Nutzergeste nur ein Versuch, der selbst
+            // scheitern kann; die Meldung sagt dann ehrlich, was war.
             if (err?.name !== 'AbortError') {
-                showMessage('Teilen nicht möglich', 'error');
+                copyResponseText(text, true);
             }
         });
         return;
     }
-    // Rueckfall wie im Dashboard: Die Clipboard-API kann fehlen oder verweigert werden.
+    copyResponseText(text, false);
+}
+
+/**
+ * Kopiert den Teilen-Text (FI-28). Rueckfall wie im Dashboard: Die
+ * Clipboard-API kann fehlen oder verweigert werden, dann execCommand.
+ *
+ * @param {string} text
+ * @param {boolean} afterShareFailed Teilen-Menue war da, ist aber gescheitert
+ */
+function copyResponseText(text, afterShareFailed) {
+    const copied = afterShareFailed ? 'Teilen nicht möglich – Text wurde kopiert' : 'Text kopiert';
+    const failed = afterShareFailed ? 'Teilen nicht möglich' : 'Teilen wird von diesem Gerät nicht unterstützt';
     const fallback = () => {
         const area = document.createElement('textarea');
         area.value = text;
@@ -6196,10 +6212,10 @@ function shareResponseText(text) {
         area.select();
         const ok = document.execCommand('copy');
         area.remove();
-        showMessage(ok ? 'Text kopiert' : 'Teilen wird von diesem Gerät nicht unterstützt', ok ? 'success' : 'error');
+        showMessage(ok ? copied : failed, ok ? 'success' : 'error');
     };
     if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).then(() => showMessage('Text kopiert', 'success'), fallback);
+        navigator.clipboard.writeText(text).then(() => showMessage(copied, 'success'), fallback);
         return;
     }
     fallback();
