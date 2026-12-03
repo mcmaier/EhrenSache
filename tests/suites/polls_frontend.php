@@ -352,5 +352,7 @@ test('Dashboard: Übersicht markiert bei Gleichstand alle, nie die Null; CSS ohn
     $css = (string) sourceCode($plRoot . '/public/css/sections/polls.css');
     assertTrue(preg_match('/\.poll-overview td\.poll-best\s*\{[^}]*var\(--success-color\)/s', $css) === 1, '.poll-overview td.poll-best ohne Farbvariable');
     assertTrue(preg_match('/\.poll-sr\s*\{[^}]*clip-path/s', $css) === 1, '.poll-sr (nur Screenreader) fehlt');
+    assertTrue(preg_match('/\.poll-overview td\s*\{[^}]*position:\s*relative/s', $css) === 1,
+        'ohne position: relative an den Zellen verbreitert .poll-sr auf dem Handy die ganze Seite');
     assertSame(0, preg_match('/\.poll-overview[^{]*\{[^}]*#[0-9a-f]{3,6}\b/is', $css), 'Festfarbe in den Regeln der Übersicht');
 });

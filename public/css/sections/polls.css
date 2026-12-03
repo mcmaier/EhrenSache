@@ -147,6 +147,9 @@
 
 .poll-overview td {
     text-align: center;
+    /* Anker für .poll-sr: Ohne ihn ragt der absolut gesetzte Text aus dem Scrollbereich
+       heraus und macht auf schmalen Geräten die ganze Seite breiter. */
+    position: relative;
 }
 
 .poll-overview td.poll-best {
