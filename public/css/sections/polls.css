@@ -176,9 +176,21 @@
     padding: 0 var(--spacing-sm);
 }
 
-.poll-group-result > .section-head {
+/* Je Gruppe: eine weiße Karte wie bei „Gemeinsam“, darin je Gruppe eine graue Kopfzeile */
+.poll-group-list .poll-group-result {
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.poll-group-list .section-head {
     background: var(--bg-gray);
     padding: var(--spacing-xs) var(--spacing-sm);
+}
+
+.poll-group-list .poll-results-table {
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 /* Anlegen / Bearbeiten */

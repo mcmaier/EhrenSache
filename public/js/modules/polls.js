@@ -415,7 +415,7 @@ function renderGroupOverview(poll) {
         ${overviewHtml(poll, columns, 'Zusagen je Terminvorschlag und Gruppe')}
         <h3>Einzelne Stimmen</h3>
         ${toggleAllHtml(keys)}
-        ${blocks}`;
+        <div class="data-table poll-group-list">${blocks}</div>`;
 }
 
 /**
