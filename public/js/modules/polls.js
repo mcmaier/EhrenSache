@@ -37,6 +37,7 @@ const STATE_LABELS = {
 let view = null;
 let listData = { polls: [], groups: [], types: [] };
 let current = null;     // Detail der geoeffneten Auswertung
+const expandedSections = new Set();   // aufgeklappte Stimmenlisten der Auswertung, standardmaessig alle zu
 let editing = null;     // Detail beim Bearbeiten, null beim Anlegen
 let closing = null;     // Zustand des Abschlussdialogs
 let listSeq = 0;
@@ -216,6 +217,7 @@ async function openResults(id) {
         return;
     }
     current = result.data;
+    expandedSections.clear();
     renderResults();
     view.heading.focus();
 }
@@ -263,8 +265,8 @@ function renderResults() {
     if (!poll.groups.length) {
         view.results.innerHTML = '<p class="input-hint">Keine Gruppe nimmt an dieser Abstimmung teil.</p>';
     } else if (poll.mode === 'per_group') {
-        // Je Gruppe hat jede Gruppe ihr eigenes Ergebnis: eine Tabelle je Gruppe, kein Umschalter.
-        view.results.innerHTML = poll.groups.map(group => renderGroupTable(poll, group)).join('');
+        // Je Gruppe entscheidet jede Gruppe fuer sich: Uebersicht aller Gruppen, darunter je Gruppe die Stimmen.
+        view.results.innerHTML = renderGroupOverview(poll);
     } else {
         view.results.innerHTML = renderJointTable(poll);
     }
@@ -338,13 +340,82 @@ function resultsTableHtml(poll, members, rows, emptyText) {
             </div>`;
 }
 
-function renderGroupTable(poll, group) {
-    const rows = group.members.map(member => memberRowHtml(poll, member)).join('');
+/** Nur fuer Screenreader: Hervorhebung allein ueber Farbe waere nicht wahrnehmbar. */
+function srOnly(text) {
+    return `<span class="poll-sr">${escapeHtml(text)}</span>`;
+}
+
+/**
+ * Uebersicht Vorschlag x Spalte mit den Zusagen auf einen Blick. Je Spalte ist der
+ * hoechste Wert hervorgehoben, bei Gleichstand alle gleich hohen (nie bei 0).
+ * columns: [{label, members, total?}] -- total hebt die Spalte „Gesamt“ hervor.
+ */
+function overviewHtml(poll, columns, caption) {
+    const counts = columns.map(column => groupCounts(poll, column));
+    const maxima = counts.map(map => Math.max(0, ...map.values()));
+    const head = columns.map(column => `
+        <th scope="col"${column.total ? ' class="poll-total-col"' : ''}>
+            <span class="poll-head-date">${escapeHtml(column.label)}</span>
+            <span class="poll-head-time">${votedCount(column.members)} von ${column.members.length}</span>
+        </th>`).join('');
+    const rows = poll.options.map(option => {
+        const cells = columns.map((column, i) => {
+            const n = counts[i].get(option.id);
+            const best = n > 0 && n === maxima[i];
+            const classes = [best ? 'poll-best' : '', column.total ? 'poll-total-col' : ''].filter(Boolean).join(' ');
+            return `<td${classes ? ` class="${classes}"` : ''}>${n}${best ? srOnly(' Zusagen, höchste Anzahl in dieser Spalte') : ''}</td>`;
+        }).join('');
+        const time = formatPollTime(option);
+        return `<tr><th scope="row">${escapeHtml(formatPollDate(option.date))}${time ? ` <span class="poll-head-time-inline">${escapeHtml(time)}</span>` : ''}</th>${cells}</tr>`;
+    }).join('');
     return `
-        <div class="poll-group-result">
-            <h3>${escapeHtml(group.name)} <small>${votedCount(group.members)} von ${group.members.length} abgestimmt</small></h3>
-            ${resultsTableHtml(poll, group.members, rows, 'Der Gruppe ist heute kein aktives Mitglied zugeordnet.')}
+        <div class="data-table poll-results-table poll-overview">
+            <table>
+                <caption class="poll-sr">${escapeHtml(caption)}</caption>
+                <thead><tr><th scope="col">Terminvorschlag</th>${head}</tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
         </div>`;
+}
+
+/** Zuklappbarer Kopf einer Stimmenliste; der Schluessel gilt je Auswertung. */
+function sectionToggleHtml(key, label, members) {
+    const expanded = expandedSections.has(key);
+    return `<button type="button" class="section-head" aria-expanded="${expanded ? 'true' : 'false'}"
+                data-action="polls-toggle-section" data-key="${escapeHtml(key)}">
+            <span class="section-head__chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+            <span class="section-head__label" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+            <span class="section-head__summary">${votedCount(members)} von ${members.length} abgestimmt</span>
+        </button>`;
+}
+
+function toggleAllHtml(keys) {
+    if (keys.length < 2) {
+        return '';
+    }
+    const allOpen = keys.every(key => expandedSections.has(key));
+    return `<button type="button" class="list-grouping__btn list-grouping__toggle-all" data-action="polls-toggle-all-sections"
+                data-keys="${escapeHtml(keys.join('|'))}">${allOpen ? 'Alle zuklappen' : 'Alle aufklappen'}</button>`;
+}
+
+/** Je Gruppe: Uebersicht aller Gruppen nebeneinander, darunter je Gruppe die Stimmen (zugeklappt). */
+function renderGroupOverview(poll) {
+    const keys = poll.groups.map(group => 'g' + group.id);
+    const blocks = poll.groups.map(group => {
+        const key = 'g' + group.id;
+        const body = expandedSections.has(key)
+            ? resultsTableHtml(poll, group.members, group.members.map(member => memberRowHtml(poll, member)).join(''),
+                'Der Gruppe ist heute kein aktives Mitglied zugeordnet.')
+            : '';
+        return `<div class="poll-group-result">${sectionToggleHtml(key, group.name, group.members)}${body}</div>`;
+    }).join('');
+    const columns = poll.groups.map(group => ({ label: group.name, members: group.members }));
+    return `
+        <h3>Zusagen je Gruppe</h3>
+        ${overviewHtml(poll, columns, 'Zusagen je Terminvorschlag und Gruppe')}
+        <h3>Einzelne Stimmen</h3>
+        ${toggleAllHtml(keys)}
+        ${blocks}`;
 }
 
 /**
@@ -358,11 +429,12 @@ function renderJointTable(poll) {
     const stage = groupingStored(GROUPING_KEY_POLLS, stages, 'group');
     const emptyLabel = stage === 'subgroup' ? `Ohne ${subgroupLabel()}` : 'Ohne Gruppe';
     const colspan = poll.options.length + 1;
-    const rows = groupingSections(members, stage, emptyLabel).map(section => {
-        const head = section.label === null ? '' : `
-            <tr class="poll-section-row"><th colspan="${colspan}" scope="colgroup">${escapeHtml(section.label)}
-                <small>${votedCount(section.members)} von ${section.members.length} abgestimmt</small></th></tr>`;
-        return head + section.members.map(member => memberRowHtml(poll, member)).join('');
+    // Bei „Alphabetisch“ gibt es nur einen Abschnitt ohne Namen; auch er ist zuklappbar.
+    const sections = groupingSections(members, stage, emptyLabel)
+        .map(section => ({ ...section, key: 's' + section.key, label: section.label ?? 'Alle Teilnahmeberechtigten' }));
+    const rows = sections.map(section => {
+        const head = `<tr class="poll-section-row"><th colspan="${colspan}" scope="colgroup">${sectionToggleHtml(section.key, section.label, section.members)}</th></tr>`;
+        return head + (expandedSections.has(section.key) ? section.members.map(member => memberRowHtml(poll, member)).join('') : '');
     }).join('');
 
     let switcher = '';
@@ -375,14 +447,53 @@ function renderJointTable(poll) {
     }
     const duplicates = groupingDuplicateCount(members, stage);
     const hint = duplicates > 0
-        ? `<p class="list-grouping-hint">${duplicates === 1 ? '1 Mitglied steht' : `${duplicates} Mitglieder stehen`} in mehreren Abschnitten, die Summe zählt jedes einmal.</p>`
+        ? `<p class="list-grouping-hint">${duplicates === 1 ? '1 Mitglied steht' : `${duplicates} Mitglieder stehen`} in mehreren Abschnitten, „Gesamt“ zählt jedes einmal.</p>`
         : '';
+
+    // „Gesamt“ steht vorn: Der beste Termin ist das Erste, was man sieht.
+    const columns = [{ label: 'Gesamt', members, total: true }];
+    if (stage !== 'alpha') {
+        sections.forEach(section => columns.push({ label: section.label, members: section.members }));
+    }
     return `
         <div class="poll-group-result">
-            <h3>Teilnahmeberechtigte <small>${votedCount(members)} von ${members.length} abgestimmt</small></h3>
+            <h3>Zusagen <small>${votedCount(members)} von ${members.length} abgestimmt</small></h3>
             ${switcher}${hint}
+            ${overviewHtml(poll, columns, 'Zusagen je Terminvorschlag, gesamt und je Abschnitt')}
+            <h3>Einzelne Stimmen</h3>
+            ${toggleAllHtml(sections.map(section => section.key))}
             ${resultsTableHtml(poll, members, rows, 'Den Gruppen der Terminart ist heute kein aktives Mitglied zugeordnet.')}
         </div>`;
+}
+
+/** Nach dem Neuzeichnen den Fokus auf den bedienten Knopf zurueckgeben. */
+function rerenderKeepingFocus(selector) {
+    renderResults();
+    view.results.querySelector(selector)?.focus();
+}
+
+function toggleSection(key) {
+    if (!current || !key) {
+        return;
+    }
+    if (expandedSections.has(key)) {
+        expandedSections.delete(key);
+    } else {
+        expandedSections.add(key);
+    }
+    rerenderKeepingFocus(`[data-action="polls-toggle-section"][data-key="${CSS.escape(key)}"]`);
+}
+
+function toggleAllSections(keys) {
+    if (!current || !keys.length) {
+        return;
+    }
+    if (keys.every(key => expandedSections.has(key))) {
+        keys.forEach(key => expandedSections.delete(key));
+    } else {
+        keys.forEach(key => expandedSections.add(key));
+    }
+    rerenderKeepingFocus('[data-action="polls-toggle-all-sections"]');
 }
 
 function setResultsGrouping(stage) {
@@ -390,6 +501,7 @@ function setResultsGrouping(stage) {
         return;
     }
     groupingStore(GROUPING_KEY_POLLS, stage);
+    expandedSections.clear();    // Schluessel gelten je Gliederungsstufe
     renderResults();
 }
 
@@ -1090,4 +1202,6 @@ registerActions({
     'polls-save-deadline': () => saveDeadline(),
     'polls-set-grouping': (el) => setResultsGrouping(el.dataset.value),
     'polls-submit-close': () => submitClose(),
+    'polls-toggle-all-sections': (el) => toggleAllSections((el.dataset.keys ?? '').split('|').filter(Boolean)),
+    'polls-toggle-section': (el) => toggleSection(el.dataset.key),
 });

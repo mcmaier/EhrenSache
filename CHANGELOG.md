@@ -22,6 +22,15 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   `my_open_items` kennt die neue Art `poll`.
 ### Geändert
 
+- **Abstimmung: Übersicht der Zusagen auf einen Blick.** Die Auswertung zeigt zuerst eine Matrix
+  Terminvorschlag × Spalte mit den Zusagen; der beste Wert je Spalte ist hervorgehoben, bei
+  Gleichstand alle gleich guten (nie eine 0, für Screenreader zusätzlich als Text). Bei „Je
+  Gruppe“ sind die Spalten die Gruppen bzw. Register. Bei „Gemeinsam“ steht vorn die Spalte
+  „Gesamt“ (jedes Mitglied einmal), dahinter folgen die Abschnitte der gewählten Gliederung
+  (Gruppe, Register); bei „Alphabetisch“ bleibt nur „Gesamt“. Die einzelnen Stimmen stehen
+  darunter und sind je Abschnitt bzw. Gruppe zugeklappt, „Alle aufklappen“ öffnet sie. Nur
+  Dashboard, keine Änderung an API und Datenbank. Vorlage war die Auswertung aus PR 13.
+
 - **Terminabstimmung: Frist endet vor dem ersten Termin, nicht nach dem letzten (FI-26).**
   Bisher blieb eine Abstimmung bis Mitternacht nach dem letzten Vorschlagstag offen, man konnte also
   noch über Termine abstimmen, die längst vorbei waren. Jetzt endet sie standardmäßig zu Mitternacht

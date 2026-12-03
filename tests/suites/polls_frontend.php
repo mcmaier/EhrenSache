@@ -322,3 +322,35 @@ test('Abstimmungsseite: kein Knopf für eine weitere Stimme, Token 32 Hex', func
     $php = (string) sourceCode($plRoot . '/private/handlers/poll_public.php');
     assertTrue(str_contains($php, "'/^[0-9a-f]{32}$/D'"), 'poll_public.php prüft nicht auf 32 Hex');
 });
+
+test('Dashboard: Auswertung mit Übersicht Vorschlag × Spalte, Stimmenlisten standardmäßig zugeklappt', function () use ($plRoot) {
+    $js = (string) sourceCode($plRoot . '/public/js/modules/polls.js');
+    // Übersicht für beide Arten
+    assertTrue(str_contains($js, 'function overviewHtml'), 'overviewHtml fehlt');
+    assertTrue(str_contains($js, 'function renderGroupOverview') && str_contains($js, 'renderGroupOverview(poll)'),
+        'Art „Je Gruppe“ nutzt die Übersicht nicht');
+    assertSame(0, preg_match('/function renderGroupTable/', $js), 'alte Gruppentabelle renderGroupTable noch da');
+    $joint = plJsFunction($js, 'function renderJointTable');
+    assertTrue(str_contains($joint, 'overviewHtml(') && str_contains($joint, "label: 'Gesamt'"), 'gemeinsame Art ohne Übersicht mit „Gesamt“');
+    // Standard zugeklappt: leeres Set, geleert beim Öffnen und beim Wechsel der Gliederung
+    assertTrue(preg_match('/const expandedSections = new Set\(\)/', $js) === 1, 'expandedSections fehlt');
+    assertTrue(str_contains(plJsFunction($js, 'async function openResults'), 'expandedSections.clear()'), 'Aufklappzustand wird beim Öffnen nicht geleert');
+    assertTrue(str_contains(plJsFunction($js, 'function setResultsGrouping'), 'expandedSections.clear()'), 'Aufklappzustand überlebt den Wechsel der Gliederung');
+    // Zugänglichkeit: Knopf mit aria-expanded, Spitzenwert nicht nur über Farbe
+    assertTrue(str_contains(plJsFunction($js, 'function sectionToggleHtml'), 'aria-expanded'), 'Aufklappkopf ohne aria-expanded');
+    assertTrue(str_contains(plJsFunction($js, 'function overviewHtml'), 'höchste Anzahl'), 'Spitzenwert ohne Textalternative');
+    // Aktionen statt Inline-Handler
+    foreach (['polls-toggle-section', 'polls-toggle-all-sections'] as $action) {
+        assertTrue(preg_match("/^\s+'" . preg_quote($action, '/') . "':/m", $js) === 1, "Aktion {$action} nicht registriert");
+    }
+    assertSame(0, preg_match('/\son(?:click|change|submit)\s*=/i', $js), 'Inline-Handler im Modul');
+});
+
+test('Dashboard: Übersicht markiert bei Gleichstand alle, nie die Null; CSS ohne feste Farbwerte', function () use ($plRoot) {
+    $fn = plJsFunction((string) sourceCode($plRoot . '/public/js/modules/polls.js'), 'function overviewHtml');
+    assertTrue(str_contains($fn, 'n > 0 && n === maxima[i]'), 'Spitzenwert nicht „größer 0 und gleich dem Maximum“');
+    $css = (string) sourceCode($plRoot . '/public/css/sections/polls.css');
+    assertTrue(preg_match('/\.poll-overview td\.poll-best\s*\{[^}]*var\(--success-color\)/s', $css) === 1, '.poll-overview td.poll-best ohne Farbvariable');
+    assertTrue(preg_match('/\.poll-sr\s*\{[^}]*clip-path/s', $css) === 1, '.poll-sr (nur Screenreader) fehlt');
+    assertSame(0, preg_match('/\.poll-overview[^{]*\{[^}]*#[0-9a-f]{3,6}\b/is', $css), 'Festfarbe in den Regeln der Übersicht');
+});
