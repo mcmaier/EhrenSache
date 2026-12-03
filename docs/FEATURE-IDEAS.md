@@ -65,7 +65,7 @@ durchschlägt.
 | [FI-25](#fi-25--docker-als-zweiter-auslieferungsweg) | Docker als zweiter Auslieferungsweg | niedrig² | S/M | — |
 | [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin — **ohne Konto umgesetzt in 1.24.0**, Check-in-App umgesetzt in 1.25.0 | mittel | M | FI-1, FI-6 für die Wirkung |
 | [FI-27](#fi-27--begleit-plugin-für-wordpress) | Begleit-Plugin für WordPress (Termine auf der Vereinsseite) | mittel | S/M | — |
-| [FI-28](#fi-28--teilen-in-messenger-whatsapp-signal-threema) | Teilen in Messenger (WhatsApp, Signal, Threema) — Text für die Gruppe, ohne Schnittstelle | hoch | S | — |
+| [FI-28](#fi-28--teilen-in-messenger-whatsapp-signal-threema) | Teilen in Messenger (WhatsApp, Signal, Threema) — Text für die Gruppe, ohne Schnittstelle — **umgesetzt auf `feat/fi-28-teilen`, unveröffentlicht** | hoch | S | — |
 
 ¹ hoch in Kombination mit [FI-1](#fi-1--terminzusage-im-vorfeld), für sich allein mittel.
 ² für Vereine; als Entwicklungs- und Testumgebung mittel. Aufwand S für die Compose-Variante,
