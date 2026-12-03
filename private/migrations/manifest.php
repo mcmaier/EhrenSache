@@ -311,4 +311,10 @@ return [
         'file'     => '1.23.1.php',
         'function' => 'migrate_1_23_1',
     ],
+    [
+        'from'     => '1.24.0',
+        'to'       => '1.25.0',
+        'file'     => '1.24.0.php',
+        'function' => 'migrate_1_24_0',
+    ],
 ];

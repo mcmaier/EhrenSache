@@ -9,6 +9,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.25.0] – 2026-12-03
+
 ### Neu
 
 - **Terminabstimmung in der Check-in-App (FI-26).** Mitglieder mit Konto stimmen im Tab „Termine“
@@ -20,6 +22,7 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   „Mein Konto“ offene Abstimmungen mit dem Hinweis „In der Check-in-App abstimmen“.
   **API:** neue Ressource `my_polls` (GET offene Abstimmungen der eigenen Gruppen, POST Stimme);
   `my_open_items` kennt die neue Art `poll`.
+
 ### Geändert
 
 - **Abstimmung: Übersicht der Zusagen auf einen Blick.** Die Auswertung zeigt zuerst eine Matrix
