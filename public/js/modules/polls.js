@@ -24,6 +24,7 @@ import { apiCall, isAdmin } from './api.js';
 import { showToast, showConfirm, invalidateCache, refreshYearFilters, subgroupLabel } from './ui.js';
 import { escapeHtml } from './utils.js';
 import { registerActions } from './actions.js';
+import { openShareDialog } from './share.js';
 import { groupingAvailableStages, groupingSections, groupingDuplicateCount, groupingStored, groupingStore, GROUPING_KEY_POLLS } from './grouping.js';
 import { formatPollDate, formatPollOption, formatPollTime } from '../poll_dates.js';
 
@@ -1184,6 +1185,8 @@ registerActions({
         loadList();
     },
     'polls-copy-link': () => copyLink(),
+    // FI-28: Text kommt fertig vom Server (Feld share, nur bei offener Abstimmung).
+    'polls-share': () => openShareDialog(current?.share),
     'polls-create-type': (el) => createTypeFor(Number(el.dataset.index)),
     'polls-delete': (el) => deletePoll(Number(el.dataset.id)),
     'polls-mode-change': () => applyMode(),

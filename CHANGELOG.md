@@ -9,6 +9,19 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Neu
+
+- **Teilen in Messenger (FI-28).** Admin und Manager teilen eine offene Abstimmung und den
+  Rückmeldestand eines kommenden Termins als fertigen Text samt Link: im Dashboard über
+  „Teilen …“ in der Auswertung der Abstimmung bzw. im Rückmeldedialog (Vorschau mit „Teilen …“,
+  „Kopieren“ und „In WhatsApp öffnen“), in der Check-in-App über „Teilen“ auf der Terminkarte
+  (Teilen-Menü des Geräts, sonst Zwischenablage). Der Termintext nennt Zusagen, Unsicher,
+  Absagen und Offen sowie die Besetzung je Register, **nie Namen**; der Link führt in die
+  Check-in-App bzw. zur Abstimmung. Eine Frist um 00:00 Uhr steht als „bis einschließlich“
+  Vortag im Text. Der Server verschickt nichts, angebunden ist kein Messenger.
+  **API:** neues Feld `share` (`text`, `url`) in `appointment_responses` (nur Admin/Manager, vor
+  Beginn) und in der Detailantwort von `polls` (nur offene Abstimmung).
+
 ### Behoben
 
 - **Abstimmung: Tastaturfokus bleibt beim Wechsel der Gliederung.** In der Auswertung sprang der

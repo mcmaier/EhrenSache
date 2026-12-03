@@ -13,6 +13,7 @@ import { showToast, showConfirm, showReasonDialog, invalidateCache, subgroupLabe
 import { escapeHtml, translateExceptionStatus } from './utils.js';
 import { registerActions } from './actions.js';
 import { isFeatureOn } from './features.js';
+import { openShareDialog } from './share.js';
 // Kreisimport (appointments.js importiert von hier): unbedenklich, weil
 // refreshAppointmentsKeepPage erst beim Schliessen des Modals gerufen wird,
 // nie beim Laden des Moduls.
@@ -246,6 +247,8 @@ function renderResponsesModal() {
 
     document.getElementById('responsesModalBody').innerHTML = html;
     document.getElementById('responsesPrintButton').hidden = !isAdminOrManager;
+    // FI-28: Teilen nur, wenn der Server einen Text liefert (Verwalter, vor Beginn).
+    document.getElementById('responsesShareButton').hidden = !data.share;
 }
 
 function ownResponseHtml(data) {
@@ -774,6 +777,7 @@ registerActions({
     'filter-responses': (el) => filterResponses(el.dataset.value, el.dataset.chip),
     'open-responses-modal': (el) => openResponsesModal(Number(el.dataset.id)),
     'print-responses': () => printResponses(),
+    'responses-share': () => openShareDialog(current?.share),
     'save-own-comment': () => saveOwnComment(),
     'set-member-response': (el) => setMemberResponse(Number(el.dataset.id), el.dataset.value),
     'set-own-response': (el) => setOwnResponse(el.dataset.value),

@@ -2386,6 +2386,16 @@ wie bei „Ein Termin“ nur bei `names_visible`.
 }
 ```
 
+- `share` — **noch unveröffentlicht (FI-28), nur Admin/Manager, nur vor Beginn** (deshalb nicht
+  im Beispiel oben, das einen begonnenen Termin zeigt), in der Einzelantwort und je Element von
+  `?upcoming=1`: `{ "text": "…", "url": "…" }`, ein fertiger Text für den Gruppenchat samt Link. Er enthält Titel,
+  Wochentag, Datum, Beginn und Ort, die Zahlen aus `summary` (ohne `open_without_access`), bei
+  Registern einen Block „Besetzung:“ mit „Zusagen von Erwarteten“ je Register (dieselbe Rechnung
+  wie die Druckansicht, ohne die Zeile ohne Register) und am Ende „Bitte zurückmelden:“ mit `url`.
+  `url` ist der Rückmelde-Link der Check-in-App (`<Basis>/checkin/#rueckmeldung=<appointment_id>`,
+  ohne Token, verlangt Anmeldung). **Nie ein Name eines Mitglieds.** Fehlt nach Beginn, bei
+  ausgeschalteter Rückmeldung, an Infokarten und für Mitglieder ohne Verwalterrolle.
+
 - `members` — **Admin/Manager:** alle erwarteten Mitglieder nach Gruppen mit `status` (`null` =
   keine Antwort), `comment`, `status_changed_at`, `is_late`, `excuse_state`, `excuse_created` und
   nach Beginn `present`, **seit OI-109** außerdem `has_access`. **Mitglied:** nur bei
@@ -4266,10 +4276,19 @@ sortiert, `is_subgroup` markiert Untergruppen (z. B. Register) für die getrennt
         "subgroups": []
       }
     ],
-    "appointments": [{ "appointment_id": 310, "group_id": null, "option_id": 22 }]
+    "appointments": [{ "appointment_id": 310, "group_id": null, "option_id": 22 }],
+    "share": {
+      "text": "Abstimmung: Probenwochenende\nBitte bis einschließlich Mi, 11.06. abstimmen:\nhttps://verein.example/abstimmung.html#3f2a…e9",
+      "url": "https://verein.example/abstimmung.html#3f2a…e9"
+    }
   }
 }
 ```
+
+`share` (**noch unveröffentlicht, FI-28**) steht nur bei `state = "open"`: ein fertiger Text für
+den Gruppenchat mit Titel, Frist und dem öffentlichen Link (`url`). Eine Frist um 00:00 Uhr
+erscheint als „bis einschließlich“ Vortag, jede andere wörtlich mit Uhrzeit. Die Liste
+(`GET polls` ohne `id`) trägt kein `share`.
 
 `token` ist der Zugang der öffentlichen Seite (32 Hex-Zeichen). `deadline` ist die Frist in
 Ortszeit (Europe/Berlin, `JJJJ-MM-TT HH:MM`, dieselbe Zeit wie `expires_at`), `deadline_is_default`

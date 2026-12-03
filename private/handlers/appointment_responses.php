@@ -276,6 +276,12 @@ function responsesPayload($db, $database, array $apt, bool $isManager, ?int $vie
         $payload['members'] = groupsAttachToMembers($db, $database, $members, $termGroupIds, (string) $apt['date']);
     }
 
+    // FI-28: fertiger Text fuer den Gruppenchat, nur fuer Verwalter und nur
+    // solange ein Anstoss noch etwas bringt. Besetzung wie im Druck.
+    if (($isManager || $managerNames) && !$started && $payload['appointment']['responses_enabled']) {
+        $payload['share'] = shareAppointment($payload, responsesStaffing($payload['members'] ?? [], $statusByMember), BASE_URL);
+    }
+
     return $payload;
 }
 

@@ -494,3 +494,30 @@ test('PWA OI-125: ein spaeter Abruf ueberschreibt den Dialog nicht', function ()
             "{$name} prueft die Generation nicht nach den Abrufen");
     }
 });
+
+test('PWA FI-28: Teilen-Knopf nur mit share, auf der Karte neben Bearbeiten', function () use ($rspRoot) {
+    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'managerActionsHtml');
+    assertTrue(str_contains($rumpf, 'response-card__share'), 'Knopf fehlt in managerActionsHtml');
+    assertTrue(str_contains($rumpf, 'item.share'), 'Knopf haengt nicht am Feld share');
+    assertTrue((bool) preg_match('/response-card__share[^`]*\$\{off\}/', $rumpf), 'Knopf ist offline nicht deaktiviert');
+});
+
+test('PWA FI-28: Teilen direkt aus dem Klick, vor jedem await', function () use ($rspRoot) {
+    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'onResponsesClick');
+    $share = strpos($rumpf, "'response-card__share'");
+    $await = strpos($rumpf, 'await ');
+    assertTrue($share !== false, 'Klickweg fuer response-card__share fehlt');
+    assertTrue($await === false || $share < $await, 'Teilen muss vor dem ersten await stehen (Nutzergeste)');
+});
+
+test('PWA FI-28: shareResponseText mit navigator.share, Rueckfall Zwischenablage', function () use ($rspRoot) {
+    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'shareResponseText');
+    assertTrue(str_contains($rumpf, 'navigator.share({ text'), 'Link steht im Text, nicht in url');
+    assertTrue(str_contains($rumpf, 'AbortError'), 'Abbruch muss still bleiben');
+    assertTrue(str_contains($rumpf, 'navigator.clipboard'), 'Rueckfall Zwischenablage fehlt');
+});
+
+test('PWA FI-28: verweigerte Zwischenablage faellt auf execCommand zurueck', function () use ($rspRoot) {
+    $rumpf = rspFunktion((string) sourceCode($rspRoot . '/public/checkin/js/app.js'), 'shareResponseText');
+    assertTrue(str_contains($rumpf, "execCommand('copy')"), 'Rueckfall execCommand fehlt (Clipboard-API kann verweigert werden)');
+});

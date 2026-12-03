@@ -53,6 +53,7 @@ require_once '../../private/helpers/station.php';
 require_once '../../private/helpers/report.php';
 require_once '../../private/helpers/attendance.php';
 require_once '../../private/helpers/responses.php';
+require_once '../../private/helpers/share_text.php';
 require_once '../../private/helpers/appointment_details.php';
 require_once '../../private/helpers/recurrence.php';
 require_once '../../private/helpers/holidays.php';

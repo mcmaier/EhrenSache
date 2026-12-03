@@ -299,6 +299,10 @@ function pollsDetail(PDO $db, $database, int $id): void
     if ($jointMembers !== null) {
         $out['members'] = $jointMembers;
     }
+    // FI-28: Teilen-Text nur, solange abgestimmt werden kann.
+    if ($out['state'] === 'open') {
+        $out['share'] = sharePoll($out, BASE_URL);
+    }
     pollsRespond(200, ['success' => true, 'data' => $out]);
 }
 

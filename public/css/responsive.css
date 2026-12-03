@@ -130,6 +130,15 @@
         font-size: 12px;
         padding: var(--spacing-xs);
     }
+
+    /* Abstimmungslink: Feld oben ueber volle Breite, Kopieren und Teilen darunter */
+    .poll-link {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .poll-link input {
+        grid-column: 1 / -1;
+    }
 }
 
 /* Desktop Large

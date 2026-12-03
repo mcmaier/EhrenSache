@@ -1684,3 +1684,22 @@ Spec `docs/superpowers/specs/2026-10-07-kalender-abo-design.md`. Automatisiert:
 | CAL-12 | Öffentlich erreichbare Installation **ohne** Demo-Modus: Link in Google Kalender abonnieren | Termine erscheinen (verzögert) |
 | CAL-13 | Im Kalender bei einem kommenden Termin mit Rückmeldung den Link „Rückmeldung geben“ (bzw. das URL-Feld) öffnen — einmal mit gespeicherter Anmeldung, einmal abgemeldet | Check-in-App öffnet den Tab „Termine“ mit aufgeklappter Karte genau dieses Termins, abgemeldet erst nach der Anmeldung; danach steht kein `#rueckmeldung=` mehr in der Adresse. Vergangene Termine und Terminarten ohne Rückmeldung tragen keinen Link |
 | CAL-14 | Mitglied mit Mitgliedschaftszeitraum, der vor einem kommenden Termin endet; Feed abrufen. Danach einen Rückmelde-Link öffnen, dessen Termin nicht (mehr) in der Terminliste der App steht (z. B. aus einem älteren Kalenderstand, Termin inzwischen gelöscht) | Termin im inaktiven Zeitraum fehlt im Feed; Termine jenseits der 50 kommenden stehen ohne Link im Kalender. Der Link öffnet den Tab „Termine“ und zeigt „Dieser Termin steht nicht in deiner Terminliste.“ |
+
+## 29. Teilen in Messenger (FI-28) — unveröffentlicht
+
+Spec `docs/superpowers/specs/2026-12-03-fi-28-teilen-in-messenger-design.md`. Automatisiert:
+`php tests/run.php share_text_unit`, `responses_staffing_api`, `polls_api`, `share_frontend`,
+`responses_pwa_frontend`.
+
+| ID | Testfall | Erwartetes Ergebnis |
+|---|---|---|
+| SHR-1 | Als Manager eine offene Abstimmung auswerten, „Teilen …“ neben „Kopieren“ | Dialog „Text für die Gruppe“: Titel, „Bitte bis … abstimmen:“, öffentlicher Link |
+| SHR-2 | Abstimmung mit Standardfrist (00:00 am Tag des ersten Vorschlags) teilen | „bis einschließlich <Vortag>“ ohne Uhrzeit; Frist mit anderer Uhrzeit erscheint wörtlich |
+| SHR-3 | Beendete oder abgeschlossene Abstimmung öffnen | Kein Linkkasten, kein „Teilen …“ |
+| SHR-4 | Im Dialog „Kopieren“, „In WhatsApp öffnen“, Escape | Hinweis „Text kopiert“; WhatsApp (Web) öffnet mit dem Text; Escape schließt |
+| SHR-5 | Als Manager die Rückmeldungen eines kommenden Termins mit Registern öffnen, „Teilen …“ | Zahlenzeile, Block „Besetzung:“ je Register („Zusagen von Erwarteten“), Rückmelde-Link; **kein Name** |
+| SHR-6 | Rückmeldungen eines begonnenen Termins bzw. als Mitglied öffnen | Kein „Teilen …“ |
+| SHR-7 | Check-in-App am Handy als Manager, Termin aufklappen, „Teilen“ | Teilen-Menü des Geräts mit dem Text; WhatsApp-Gruppe wählen, Text samt Link steht im Eingabefeld |
+| SHR-8 | Check-in-App ohne Netz | „Teilen“ ausgegraut |
+| SHR-9 | Check-in-App im Desktop-Browser ohne Teilen-Menü (z. B. Firefox) | „Text kopiert“ |
+| SHR-10 | Geteilten Rückmelde-Link in der Gruppe antippen | Check-in-App öffnet die Karte des Termins (wie CAL-13) |

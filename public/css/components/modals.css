@@ -736,3 +736,17 @@
 .appointment-series-preview {
     margin-top: var(--spacing-md);
 }
+
+/* Teilen in Messenger (FI-28): Vorschau-Dialog */
+.share-modal { max-width: 560px; }
+.share-text {
+    width: 100%;
+    font-family: inherit;
+    font-size: 14px;
+    resize: vertical;
+}
+.share-modal .modal-footer a.btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
