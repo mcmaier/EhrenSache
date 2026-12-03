@@ -65,6 +65,7 @@ durchschlägt.
 | [FI-25](#fi-25--docker-als-zweiter-auslieferungsweg) | Docker als zweiter Auslieferungsweg | niedrig² | S/M | — |
 | [FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin) | Terminabstimmung mit Übernahme in den Termin — **ohne Konto umgesetzt in 1.24.0**, Check-in-App umgesetzt in 1.25.0 | mittel | M | FI-1, FI-6 für die Wirkung |
 | [FI-27](#fi-27--begleit-plugin-für-wordpress) | Begleit-Plugin für WordPress (Termine auf der Vereinsseite) | mittel | S/M | — |
+| [FI-28](#fi-28--teilen-in-messenger-whatsapp-signal-threema) | Teilen in Messenger (WhatsApp, Signal, Threema) — Text für die Gruppe, ohne Schnittstelle | hoch | S | — |
 
 ¹ hoch in Kombination mit [FI-1](#fi-1--terminzusage-im-vorfeld), für sich allein mittel.
 ² für Vereine; als Entwicklungs- und Testumgebung mittel. Aufwand S für die Compose-Variante,
@@ -93,6 +94,12 @@ FI-27 kam am 2026-11-18 aus der Frage auf, ob EhrenSache als WordPress-Plugin la
 Aufgenommen ist nur die schmale Variante — ein Begleit-Plugin neben der eigenständigen
 Installation. Sie steht wie FI-25 unter F, weil sie EhrenSache nach außen anbindet, statt eine
 Funktion hinzuzufügen.
+
+FI-28 kam am 2026-12-03 aus der Frage auf, ob eine Anbindung an WhatsApp einen Vorteil bringt,
+weil die meisten Vereine ihre Kommunikation dort führen. Aufgenommen ist nur das Teilen über das
+Betriebssystem, keine Schnittstelle zu einem Messenger. Sie steht unter C neben
+[FI-6](#fi-6--benachrichtigungskanal-e-mail-web-push), weil beide dieselben Anlässe bedienen.
+Aus derselben Runde stammt die Stufung der Auslöser in FI-6.
 
 FI-16 bis FI-22 kamen am 2026-09-16 aus einem getrennt geführten Ideen-Backlog dazu, teils aus
 einem Vergleich mit `konzertmeister.app`. Aus demselben Abgleich stammen die Ergänzungen an
@@ -504,6 +511,114 @@ des Aufwands.
 installierte App; Push danach als zweiter Kanal mit denselben Anlässen aus
 `openItemsForMember()`. Beide erst, wenn die Auslöserfrage beantwortet ist — sonst entsteht
 ein Kanal ohne Absender.
+
+**Stufung nach Auslöser — Stand der Überlegung vom 2026-12-03:**
+
+Die Auslöserfrage betrifft nicht alle Anlässe, sondern nur die zeitgesteuerten. Getrennt nach
+dem, was den Versand anstößt:
+
+| Stufe | Auslöser | Anlässe | Braucht Cron |
+|---|---|---|---|
+| 1a | Ereignis im selben Request | Absage an Admin und Manager, Antrag entschieden, Arbeitszeit freigegeben, neue Abstimmung, Termin abgesagt oder verschoben | nein |
+| 1b | Mensch per Knopf | „An offene Rückmeldungen erinnern“ am Termin bzw. an der Abstimmung — der Manager ist der Auslöser | nein |
+| 2 | Uhrzeit | Frist läuft morgen ab, Termin morgen, Geburtstag oder Jubiläum (FI-10, FI-13) | ja |
+| 3 | wie 1 und 2 | dieselben Anlässe als Web-Push ohne Inhalt (siehe oben) | wie 1 und 2 |
+
+Stufe 1 lässt sich bauen, ohne die Auslöserfrage zu beantworten, und deckt bereits die meisten
+Anlässe ab. Nur Stufe 2 hängt an einem Aufgabenplaner.
+
+*Anleitung für den Webmaster (Stufe 2)* — drei Wege, in dieser Reihenfolge dokumentieren:
+
+1. **Cron des Hosters.** Die meisten Pakete für Shared Hosting haben einen, oft nur mit
+   Dateipfad und ohne Argumente. Muster ist `private/demo/cron.php` (`docs/DEMO.md`, Abschnitt 3):
+   ein argumentloser Einstieg, der bei falschem Stand mit Rückgabewert 1 endet statt still.
+2. **Web-Cron.** Für Hoster ohne Aufgabenplaner: ein Endpunkt, den der Web-Cron des Hosters oder
+   ein externer Dienst (etwa cron-job.org) aufruft. Er braucht ein eigenes Geheimnis, das nur
+   den Versand anstößt, keine Daten zurückgibt und mehrfach aufgerufen nichts doppelt versendet.
+   Das Geheimnis steht dabei in der Adresse und damit in Zugriffsprotokollen; deshalb darf es
+   nichts weiter erlauben.
+3. **Kein Aufgabenplaner.** Dann bleiben Stufe 1 und [FI-17](#fi-17--offene-punkte-unter-mein-konto).
+   Ehrlich so dokumentieren. **Kein Pseudo-Cron** über den nächsten Seitenaufruf: Er versagt genau
+   dann, wenn niemand die App öffnet — und das ist der Fall, für den die Erinnerung gedacht ist.
+
+*Zum Betrieb gehört dazu:*
+- Die Einstellungen zeigen, wann der Aufgabenplaner zuletzt lief. Ohne diese Anzeige fällt ein
+  nie gelaufener Cron niemandem auf.
+- Versand je Lauf drosseln — SMTP im Shared Hosting hat Stundengrenzen.
+- Abmeldung je Mitglied und Anlass, dazu ein `List-Unsubscribe`-Header in jeder Mail.
+
+**Verhältnis zu [FI-28](#fi-28--teilen-in-messenger-whatsapp-signal-threema):** Das Teilen in den
+Gruppenchat deckt die Anstöße an die ganze Gruppe ab, ohne Cron und ohne Zustellweg. FI-6 bleibt
+für das, was persönlich ist: Erinnerung an das einzelne Mitglied, Entscheidung über den eigenen
+Antrag, Einmal-Links zur Rückmeldung.
+
+---
+
+### FI-28 · Teilen in Messenger (WhatsApp, Signal, Threema)
+**Nutzen:** hoch · **Aufwand:** S
+
+EhrenSache erzeugt einen fertigen Text samt Link für den Gruppenchat; ein Mensch postet ihn. Kein
+Bot, keine Schnittstelle zu einem Messenger, kein Versand durch den Server.
+
+**Warum interessant:** Die meisten Vereine organisieren sich in WhatsApp-Gruppen, und andere
+Vereins-Apps setzen dagegen auf eigenen Chat und eigene Gruppen. EhrenSache hat das bewusst
+nicht (*Keine Pinnwand, kein Chat, keine Dateiablage* in `OPEN-ITEMS.md`) — FI-28 ist die
+Kehrseite dieser Entscheidung: Es nutzt den Chat, den der Verein schon hat, statt mit ihm zu
+konkurrieren. Weil ein Mensch auslöst, braucht es weder Cron noch Telefonnummern noch Einwilligung
+in einen neuen Kanal, und es wirkt in jeder Installation sofort.
+
+**Technik:**
+- `navigator.share()` in Check-in-App und Dashboard öffnet das Teilen-Menü des Geräts. Damit ist
+  WhatsApp ein Ziel unter vielen, neben Signal, Threema und Telegram — kein Messenger wird
+  bevorzugt, was für datenschutzbewusste Vereine zählt.
+- Ersatz am Desktop: `https://wa.me/?text=…` und „Text kopieren“ (`navigator.clipboard`, wie
+  heute schon in `polls.js` und `calendar_feed.js`).
+- Den Text baut das Backend, damit Zahlen und Formulierung in Dashboard und PWA gleich sind
+  (Leitplanke „Die Fachlogik liegt im Backend“). Frontend nur über `data-action`, CSP bleibt.
+
+**Anlässe:**
+
+| Anlass | Beispieltext |
+|---|---|
+| Abstimmung ([FI-26](#fi-26--terminabstimmung-mit-übernahme-in-den-termin)) | „Wann proben wir das Zusatzkonzert? Bitte bis Fr. abstimmen: <Link>“ — der stärkste Fall, weil die Seite ohne Konto funktioniert |
+| Offene Rückmeldungen ([FI-1](#fi-1--terminzusage-im-vorfeld)) | „Probe Do 19:30: 23 Zusagen, 12 noch offen. Bitte zurückmelden: <Link>“ |
+| Besetzungslücke ([FI-14](#fi-14--untergruppen-register-und-besetzungsübersicht)) | „Konzert 14.12.: Tenorhorn 1 von 3, Tuba 0 von 2“ |
+| Absage oder Änderung eines Termins | „Probe am Do. fällt aus“ / „Neuer Ort: …“ |
+| Offene Schichten ([FI-9](#fi-9--dienst--und-schichtplanung-für-veranstaltungen)) | „Ausschank Sa 18–21 Uhr: noch 2 Plätze frei“ — nimmt FI-9 die Abhängigkeit von FI-6 für diesen Anlass |
+
+**Grenzen, die von Anfang an gelten:**
+- **Keine Namen der Säumigen** im Gruppentext — nur Zahlen. Eine Liste, wer sich noch nicht
+  gemeldet hat, im Gruppenchat ist ein Pranger und gibt Daten an alle Gruppenmitglieder weiter,
+  auch an Nicht-Mitglieder des Registers.
+- **Gruppenlinks sind nie persönlich.** Der Link führt in die App (meist angemeldet) bzw. auf die
+  öffentliche Abstimmungsseite. Rückmelden ohne Anmeldung per Einmal-Link bleibt FI-6 vorbehalten,
+  weil ein solcher Link einem Mitglied gehört.
+- **Das Kalender-Abo (FI-8) nie in die Gruppe** — das Token ist persönlich. Teilen dort höchstens
+  an sich selbst.
+- **Linkvorschau:** Der Abstimmungslink trägt das Token im Fragment (`abstimmung.html#<token>`),
+  der Abruf der Vorschau sieht es nicht. Möglich ist nur eine allgemeine Vorschaukarte über
+  statische Open-Graph-Angaben in `abstimmung.html`; ein Vereinsname darin bräuchte PHP. Das
+  Fragment bleibt trotzdem richtig.
+
+**Bewusst nicht: WhatsApp Business Platform (Cloud API von Meta).** Am 2026-12-03 geprüft und
+verworfen. Jeder Verein bräuchte ein eigenes Meta-Business-Konto mit verifizierter Nummer und
+freigegebenen Vorlagen, jede Nachricht kostet, die Telefonnummern aller Mitglieder müssten mit
+Einwilligung erhoben werden, die Daten gingen an Meta in die USA, und in bestehende Gruppen
+posten kann die Schnittstelle praktisch nicht. Kanäle und Communities haben keine Schnittstelle.
+Inoffizielle Brücken, die ein WhatsApp-Konto fernsteuern, scheiden ebenfalls aus: Sie verstoßen
+gegen die Nutzungsbedingungen, das Konto kann gesperrt werden, und sie bräuchten einen
+Dauerdienst, den Shared Hosting nicht hat.
+
+**Berührt:** kleine Ressource oder Erweiterung der vorhandenen Handler für den Text · `polls.js`,
+`appointments.js`, Termin- und Abstimmungsansicht der Check-in-App · ggf. Open-Graph-Angaben in
+`abstimmung.html`.
+
+**Vorher zu klären:**
+- Wer darf teilen? Abstimmungs- und Absagetexte Admin und Manager; offene Rückmeldungen und
+  Besetzung zeigen Zahlen, die einem Mitglied nicht unbedingt zustehen — Sichtbarkeit wie in der
+  jeweiligen Ansicht, keine neue Regel.
+- Feste Texte oder bearbeitbar vor dem Teilen? Das Teilen-Menü der meisten Messenger lässt den
+  Text vor dem Absenden ohnehin ändern; eine eigene Bearbeitung ist vermutlich unnötig.
 
 ---
 
@@ -1308,9 +1423,12 @@ Keine Zusage, nur die Abhängigkeiten in ihrer natürlichen Ordnung.
    noch unveröffentlicht) — ~~die Besetzungsansicht ist der Grund, warum die Zusagen aus 1.7.0
    mehr sind als eine Anwesenheitsprognose; beide brauchen dieselbe Rechengrundlage für ein
    Register ohne eigene Terminart~~.
-4. **FI-6 Benachrichtigungen** — erst jetzt, und erst nachdem die Auslöserfrage beantwortet ist.
-   Danach wird alles Vorherige wirksamer, FI-1 am deutlichsten. Die Einmal-Links aus der Mail
-   gehören in dieselbe Runde, weil sie dieselbe Sicherheitsprüfung brauchen.
+4. **FI-28 Teilen in Messenger**, dann **FI-6 Benachrichtigungen** in der Stufung aus FI-6
+   (2026-12-03): Teilen zuerst, weil es ohne Infrastruktur sofort wirkt und die Anstöße an die
+   ganze Gruppe übernimmt. Danach FI-6 Stufe 1 (Ereignis und Knopf, ohne Cron), erst dann
+   Stufe 2 mit Aufgabenplaner und Anleitung für den Webmaster. Danach wird alles Vorherige
+   wirksamer, FI-1 am deutlichsten. Die Einmal-Links aus der Mail gehören in dieselbe Runde wie
+   Stufe 1, weil sie dieselbe Sicherheitsprüfung brauchen.
 5. ~~**FI-23 Ort und Ende**~~ (umgesetzt in 1.10.0), dann ~~**FI-8 ICS-Abo**~~ (umgesetzt in 1.23.0) — in dieser Reihenfolge. FI-8 ist weiterhin
    die günstigste Idee der Liste, aber ein Feed ohne Ort und ohne Dauer ist eine Liste von
    Titeln; die zwei Felder davor gebaut, macht aus derselben Arbeit einen brauchbaren Kalender.
