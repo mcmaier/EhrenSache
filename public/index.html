@@ -1131,6 +1131,7 @@
                             <div class="poll-link">
                                 <input id="pollLink" type="url" readonly>
                                 <button class="btn-secondary" type="button" data-action="polls-copy-link">Kopieren</button>
+                                <button class="btn-secondary" type="button" data-action="polls-share">Teilen …</button>
                             </div>
                             <small class="input-hint">Wer den Link hat, kann abstimmen. Nur an die eigenen Mitglieder weitergeben.</small>
                         </div>
@@ -2531,8 +2532,30 @@
                 <p class="loading">Lade Rückmeldungen...</p>
             </div>
             <div class="modal-footer">
+                <button class="btn-secondary" id="responsesShareButton" data-action="responses-share" hidden>Teilen …</button>
                 <button class="btn-secondary" id="responsesPrintButton" data-action="print-responses" hidden>🖨 Druckansicht</button>
                 <button class="btn-cancel" data-action="close-responses-modal">Schließen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Teilen in Messenger (FI-28): Vorschau, dann Teilen-Menue, Zwischenablage oder WhatsApp -->
+    <div class="modal" id="shareModal">
+        <div class="modal-content share-modal">
+            <div class="modal-header">
+                <h2>Text für die Gruppe</h2>
+                <button class="close-modal" data-action="share-close">×</button>
+            </div>
+            <div class="modal-body">
+                <label for="shareText">Vorschau</label>
+                <textarea id="shareText" class="share-text" rows="10" readonly></textarea>
+                <small class="input-hint">Ohne Namen, nur Zahlen. Der Link führt in die Check-in-App bzw. zur Abstimmung.</small>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" id="shareNativeButton" type="button" data-action="share-native" hidden>Teilen …</button>
+                <button class="btn-secondary" type="button" data-action="share-copy">Kopieren</button>
+                <a class="btn-secondary" id="shareWhatsapp" href="#" target="_blank" rel="noopener">In WhatsApp öffnen</a>
+                <button class="btn-cancel" type="button" data-action="share-close">Schließen</button>
             </div>
         </div>
     </div>
