@@ -46,40 +46,6 @@ function pollPublicBody(): ?array
     return is_array($data) ? $data : null;
 }
 
-/** Wahlen: Liste verschiedener ids aus $optionIds (leer erlaubt), sonst null. */
-function pollPublicChoices($input, array $optionIds): ?array
-{
-    if (!is_array($input) || !array_is_list($input) || count($input) > POLL_MAX_OPTIONS) {
-        return null;
-    }
-    $choices = [];
-    foreach ($input as $id) {
-        if (!is_int($id) || !in_array($id, $optionIds, true) || isset($choices[$id])) {
-            return null;
-        }
-        $choices[$id] = $id;
-    }
-
-    return array_values($choices);
-}
-
-/** Stimmen je Vorschlag im Geltungsbereich: {option_id: n}. */
-function pollPublicCounts(PDO $db, string $prefix, int $pollId, int $scope, array $optionIds): array
-{
-    $counts = array_fill_keys($optionIds, 0);
-    $stmt = $db->prepare("SELECT c.option_id, COUNT(*) AS n
-                          FROM {$prefix}poll_votes v
-                          JOIN {$prefix}poll_vote_choices c ON c.vote_id = v.vote_id
-                          WHERE v.poll_id = ? AND v.scope_group_id = ?
-                          GROUP BY c.option_id");
-    $stmt->execute([$pollId, $scope]);
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $counts[(int) $row['option_id']] = (int) $row['n'];
-    }
-
-    return $counts;
-}
-
 /** is_subgroup je Gruppe der Abstimmung; eine inzwischen gelöschte Gruppe zählt als gewöhnliche. */
 function pollPublicSubgroupFlags(PDO $db, $database, array $groups): array
 {
@@ -120,11 +86,10 @@ function pollPublicRead(PDO $db, $database, array $poll, array $options, array $
 /** Stimme speichern oder ersetzen. Läuft in der Transaktion, in der die Abstimmung gesperrt ist. */
 function pollPublicVote(PDO $db, $database, array $poll, array $options, array $groups, array $data): void
 {
-    $prefix    = $database->table('');
-    $pollId    = (int) $poll['poll_id'];
     $optionIds = array_column($options, 'id');
 
-    $choices = pollPublicChoices($data['choices'] ?? null, $optionIds);
+    // Vorab, damit eine ungültige Auswahl wie bisher vor dem Namensabgleich mit 400 scheitert.
+    $choices = pollChoicesFrom($data['choices'] ?? null, $optionIds);
     if ($choices === null) {
         $db->rollBack();
         pollPublicError(400, 'Bitte prüfe deine Terminauswahl.');
@@ -146,30 +111,16 @@ function pollPublicVote(PDO $db, $database, array $poll, array $options, array $
         return;
     }
 
-    $scope = $poll['mode'] === 'per_group' ? $groupId : 0;
-    $find  = $db->prepare("SELECT vote_id FROM {$prefix}poll_votes
-                           WHERE poll_id = ? AND member_id = ? AND scope_group_id = ? FOR UPDATE");
-    $find->execute([$pollId, $memberId, $scope]);
-    $voteId = $find->fetchColumn();
-    if ($voteId === false) {
-        $db->prepare("INSERT INTO {$prefix}poll_votes (poll_id, member_id, group_id, scope_group_id, updated_at)
-                      VALUES (?, ?, ?, ?, ?)")
-           ->execute([$pollId, $memberId, $groupId, $scope, gmdate('Y-m-d H:i:s')]);
-        $voteId = (int) $db->lastInsertId();
-    } else {
-        $voteId = (int) $voteId;
-        $db->prepare("UPDATE {$prefix}poll_votes SET group_id = ?, updated_at = ? WHERE vote_id = ?")
-           ->execute([$groupId, gmdate('Y-m-d H:i:s'), $voteId]);
-        $db->prepare("DELETE FROM {$prefix}poll_vote_choices WHERE vote_id = ?")->execute([$voteId]);
-    }
-    $insert = $db->prepare("INSERT INTO {$prefix}poll_vote_choices (vote_id, option_id) VALUES (?, ?)");
-    foreach ($choices as $optionId) {
-        $insert->execute([$voteId, $optionId]);
+    $cast = pollCastVote($db, $database, $poll, $options, $memberId, $groupId, $choices);
+    if (!$cast['ok']) {
+        $db->rollBack();
+        pollPublicError($cast['status'], $cast['message']);
+        return;
     }
 
     $body = ['success' => true];
-    if ($poll['visibility'] === 'counts') {
-        $body['counts'] = pollPublicCounts($db, $prefix, $pollId, $scope, $optionIds);
+    if ($cast['counts'] !== null) {
+        $body['counts'] = $cast['counts'];
     }
     $db->commit();
     pollPublicRespond(201, $body);

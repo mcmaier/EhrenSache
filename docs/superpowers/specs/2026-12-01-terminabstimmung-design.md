@@ -146,8 +146,15 @@ Termine.
 
 ### 4.5 Ende ohne Abschluss
 
-Nach dem letzten vorgeschlagenen Tag (Mitternacht Europe/Berlin, wie im PR) ist die Abstimmung
-**beendet**: keine Stimmen mehr, Abschließen bleibt möglich.
+Nach der **Frist** ist die Abstimmung **beendet**: keine Stimmen mehr, Abschließen bleibt möglich.
+Standardfrist ist Mitternacht Europe/Berlin zu Beginn des ersten Vorschlagstages (der PR ließ sie
+erst nach dem letzten Vorschlagstag enden — dann stimmt man über Termine ab, die schon vorbei sind).
+Beim Anlegen lässt sich eine eigene Frist wählen: in der Zukunft, nicht nach dem ersten Vorschlag
+(Beginn, ohne Uhrzeit Ende des Tages). Liegt die Standardfrist schon hinter uns (erster Vorschlag
+heute), gilt der Beginn bzw. das Ende dieses Tages. Die Frist lässt sich auch nach Stimmen ändern
+(`POST … {action: "deadline"}`), weil Verlängern gerade dann nötig ist; sie gehört nicht zur
+Revision. Keine Schemaänderung: `expires_at` trägt die Frist, `deadline_is_default` im Detail
+unterscheidet Standard von gewählt (Vergleich mit dem Standard der aktuellen Vorschläge).
 
 ## 5 · Weg (entschieden: B)
 

@@ -64,3 +64,16 @@ test('openItems: Zaehlung je Zustand', function () {
         ['state' => 'open'], ['state' => 'pending'], ['state' => 'pending'], ['state' => 'rejected'],
     ]));
 });
+
+test('openItems: Abstimmungen stehen bei den Offenen nach Ablauf aufsteigend', function () {
+    $sorted = openItemsSort([
+        ['kind' => 'poll', 'state' => 'open', 'expires_at' => '2026-12-20 10:00:00'],
+        ['kind' => 'exception', 'state' => 'pending', 'date' => '2026-09-18', 'start_time' => '19:00:00'],
+        ['kind' => 'response', 'state' => 'open', 'deadline' => '2026-12-10 19:00:00'],
+        ['kind' => 'poll', 'state' => 'open', 'expires_at' => '2026-12-05 10:00:00'],
+    ]);
+    assertSame('2026-12-05 10:00:00', $sorted[0]['expires_at'], 'Fruehester Ablauf zuerst');
+    assertSame('2026-12-10 19:00:00', $sorted[1]['deadline']);
+    assertSame('2026-12-20 10:00:00', $sorted[2]['expires_at']);
+    assertSame('exception', $sorted[3]['kind']);
+});

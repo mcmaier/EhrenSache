@@ -760,6 +760,11 @@ stimmen **ohne Konto** ab, indem sie ihren Namen eingeben.
   Teilnehmern. Der Link ist ein Zugang: Wer ihn kennt, kann abstimmen. Das Token steht im
   Fragment (`…/abstimmung.html#<Token>`) und gelangt dadurch weder in Zugriffsprotokolle des
   Webservers noch in den Referrer.
+- **Abstimmen in der Check-in-App:** Angemeldete Mitglieder stimmen dort ohne Namenseingabe ab.
+  Es entsteht dieselbe Stimme wie über den Link (die spätere ersetzt die frühere), es werden keine
+  neuen Daten gespeichert, und die App zeigt Summen nur wie die öffentliche Seite — nie Namen.
+  Im „Letzten Stand“ (Offline-Speicher der App) liegen die offenen Abstimmungen des Mitglieds
+  nur zur Ansicht.
 - **Gespeichert je Stimme:** das zugeordnete Mitglied, die Gruppe, die Kreuze je Vorschlag und der
   Zeitpunkt. Keine IP-Adresse; sie liegt nur im Rate Limiter (Zähler je Minute), wie bei allen
   unangemeldeten Aufrufen. Wer erneut mit demselben Namen abstimmt, ersetzt die frühere Stimme.

@@ -25,12 +25,11 @@ function pollsRespond(int $status, array $body): void
     echo json_encode($body, JSON_UNESCAPED_UNICODE);
 }
 
-/** Ein Vorschlagsende, das schon vorbei ist, ergäbe eine sofort beendete Abstimmung. */
-function pollAssertNotExpired(array $options): void
+/** Frist der Abstimmung aus dem Rumpf (Feld deadline) oder der Standard; Fehler als InvalidArgumentException. */
+function pollsExpiry(array $options, array $data): string
 {
-    if (pollExpiry($options) <= new DateTimeImmutable("now", new DateTimeZone("UTC"))) {
-        throw new InvalidArgumentException("Der letzte vorgeschlagene Tag ist bereits abgelaufen.");
-    }
+    return pollResolveExpiry($options, $data['deadline'] ?? null, new DateTimeImmutable('now', new DateTimeZone('UTC')))
+        ->format('Y-m-d H:i:s');
 }
 
 /** Gruppen für die Auswahl im Dashboard, Untergruppen (Register) markiert. */
@@ -288,6 +287,8 @@ function pollsDetail(PDO $db, $database, int $id): void
         'visibility'   => $poll['visibility'],
         'token'        => $poll['token'],
         'expires_at'   => $poll['expires_at'],
+        'deadline'     => pollDeadlineLocal($poll['expires_at']),
+        'deadline_is_default' => $poll['expires_at'] === pollDefaultExpiry($options, new DateTimeImmutable('@0'))->format('Y-m-d H:i:s'),
         'status'       => $poll['status'],
         'revision'     => pollRevision($poll, $options, $groups),
         'state'        => pollState($poll, new DateTimeImmutable('now', new DateTimeZone('UTC'))),
@@ -307,13 +308,12 @@ function pollsCreate(PDO $db, $database, array $data, int $userId): void
     try {
         [$title, $description] = pollNormalizeText($data);
         $options = pollNormalizeOptions($data['options'] ?? null);
-        pollAssertNotExpired($options);
+        $expires = pollsExpiry($options, $data);
         $scope   = pollsNormalizeScope($db, $prefix, $data);
     } catch (InvalidArgumentException $e) {
         pollsRespond(400, ['success' => false, 'message' => $e->getMessage()]);
         return;
     }
-    $expires = pollExpiry($options)->format('Y-m-d H:i:s');
     $token   = pollNewToken();
 
     $db->beginTransaction();
@@ -376,7 +376,7 @@ function pollsUpdate(PDO $db, $database, int $id, array $data): void
         try {
             [$title, $description] = pollNormalizeText($data);
             $options = pollNormalizeOptions($data['options'] ?? null);
-            pollAssertNotExpired($options);
+            $expires = pollsExpiry($options, $data);
             $scope   = pollsNormalizeScope($db, $prefix, $data);
         } catch (InvalidArgumentException $e) {
             $db->rollBack();
@@ -388,7 +388,7 @@ function pollsUpdate(PDO $db, $database, int $id, array $data): void
                       SET title = ?, description = ?, mode = ?, type_id = ?, visibility = ?, expires_at = ?
                       WHERE poll_id = ?")
            ->execute([$title, $description, $scope['mode'], $scope['type_id'], $scope['visibility'],
-                      pollExpiry($options)->format('Y-m-d H:i:s'), $id]);
+                      $expires, $id]);
         $db->prepare("DELETE FROM {$prefix}poll_options WHERE poll_id = ?")->execute([$id]);
         $db->prepare("DELETE FROM {$prefix}poll_groups WHERE poll_id = ?")->execute([$id]);
         pollsWriteChildren($db, $prefix, $id, $options, $scope['groups']);
@@ -774,6 +774,49 @@ function pollsClose(PDO $db, $database, int $id, array $data, int $userId): void
     pollsRespond(201, ['success' => true, 'appointments' => $created]);
 }
 
+/**
+ * POST polls&id=N {action: 'deadline', deadline}: ändert nur die Frist, auch nach
+ * Stimmen (Verlängern!). Leer = Standard. Eine beendete, noch nicht abgeschlossene
+ * Abstimmung wird damit wieder offen.
+ */
+function pollsSetDeadline(PDO $db, $database, int $id, array $data): void
+{
+    $prefix = $database->table('');
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare("SELECT status FROM {$prefix}polls WHERE poll_id = ? FOR UPDATE");
+        $stmt->execute([$id]);
+        $status = $stmt->fetchColumn();
+        if ($status === false) {
+            $db->rollBack();
+            pollsRespond(404, ['success' => false, 'message' => 'Abstimmung nicht gefunden']);
+            return;
+        }
+        if ($status === 'closed') {
+            $db->rollBack();
+            pollsRespond(409, ['success' => false, 'code' => 'POLL_CLOSED',
+                'message' => 'Die Abstimmung ist abgeschlossen.']);
+            return;
+        }
+        try {
+            $expires = pollsExpiry(pollLoadOptions($db, $database, $id), $data);
+        } catch (InvalidArgumentException $e) {
+            $db->rollBack();
+            pollsRespond(400, ['success' => false, 'message' => $e->getMessage()]);
+            return;
+        }
+        $db->prepare("UPDATE {$prefix}polls SET expires_at = ? WHERE poll_id = ?")->execute([$expires, $id]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    }
+
+    pollsRespond(200, ['success' => true, 'expires_at' => $expires]);
+}
+
 function handlePolls(PDO $db, $database, string $method, ?string $id, int $userId = 0): void
 {
     requireAdminOrManager();
@@ -807,6 +850,10 @@ function handlePolls(PDO $db, $database, string $method, ?string $id, int $userI
         case 'POST':
             if ($pollId === null) {
                 pollsCreate($db, $database, $data, $userId);
+                return;
+            }
+            if (($data['action'] ?? null) === 'deadline') {
+                pollsSetDeadline($db, $database, $pollId, $data);
                 return;
             }
             if (($data['action'] ?? null) !== 'close') {

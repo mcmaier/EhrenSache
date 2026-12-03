@@ -9,6 +9,17 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Neu
+
+- **Terminabstimmung in der Check-in-App (FI-26).** Mitglieder mit Konto stimmen im Tab „Termine“
+  der App ab, ohne Namenseingabe: Abschnitt „Offene Abstimmungen“ mit Zähler am Tab; ohne Netz
+  steht der Abschnitt im „Letzten Stand“ nur zur Ansicht. Es entsteht dieselbe Stimme wie über den
+  öffentlichen Link (die spätere ersetzt die frühere), die Sichtbarkeit der Summen gilt unverändert
+  (aus oder nur Summen, nie Namen); keine neuen personenbezogenen Daten. In der Demo ist Ansehen
+  erlaubt, Abstimmen gesperrt; der Schalter `polls_enabled` blendet alles aus. Im Dashboard zeigt
+  „Mein Konto“ offene Abstimmungen mit dem Hinweis „In der Check-in-App abstimmen“.
+  **API:** neue Ressource `my_polls` (GET offene Abstimmungen der eigenen Gruppen, POST Stimme);
+  `my_open_items` kennt die neue Art `poll`.
 ### Geändert
 
 - **Abstimmung: Übersicht der Zusagen auf einen Blick.** Die Auswertung zeigt zuerst eine Matrix
@@ -19,6 +30,18 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   (Gruppe, Register); bei „Alphabetisch“ bleibt nur „Gesamt“. Die einzelnen Stimmen stehen
   darunter und sind je Abschnitt bzw. Gruppe zugeklappt, „Alle aufklappen“ öffnet sie. Nur
   Dashboard, keine Änderung an API und Datenbank. Vorlage war die Auswertung aus PR 13.
+
+- **Terminabstimmung: Frist endet vor dem ersten Termin, nicht nach dem letzten (FI-26).**
+  Bisher blieb eine Abstimmung bis Mitternacht nach dem letzten Vorschlagstag offen, man konnte also
+  noch über Termine abstimmen, die längst vorbei waren. Jetzt endet sie standardmäßig zu Mitternacht
+  vor dem ersten Vorschlagstag (Europe/Berlin); liegt der schon hinter uns, mit Beginn bzw. Ende des
+  ersten Vorschlagstages. Beim Anlegen und Bearbeiten lässt sich eine eigene Frist wählen (Feld
+  `deadline`, Zukunft, nicht nach dem ersten Vorschlag, leer = Standard). In der Auswertung ändert
+  „Frist ändern …“ sie auch nach der ersten Stimme (`POST polls`, `action: "deadline"`, `409
+  POLL_CLOSED` bei abgeschlossener Abstimmung); eine beendete Abstimmung wird damit wieder offen.
+  Das Detail liefert zusätzlich `deadline` (Ortszeit) und `deadline_is_default`. Keine Schemaänderung,
+  bestehende Abstimmungen behalten ihre Frist. Die Meldung beim Anlegen mit Vorschlägen in der
+  Vergangenheit lautet jetzt „Der erste Terminvorschlag liegt schon in der Vergangenheit.“
 
 - **Demo: Terminabstimmung vorzeigbar (FI-26).** Der Demo-Generator schaltet `polls_enabled` ein
   (legt die Zeile an, falls die Migration sie nicht angelegt hat) und schreibt drei Beispiele

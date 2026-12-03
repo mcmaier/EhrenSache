@@ -247,12 +247,55 @@ test('pollNormalizeText begrenzt Titel und Beschreibung', function () {
     assertSame([str_repeat('ä', 120), 'Text'], pollNormalizeText(['title' => str_repeat('ä', 120), 'description' => 'Text ']));
 });
 
-test('pollExpiry ist Mitternacht Berlin nach dem letzten Tag, in UTC', function () {
-    $winter = pollExpiry([['date' => '2027-03-26'], ['date' => '2027-03-27']]);
-    assertSame('2027-03-27 23:00:00', $winter->format('Y-m-d H:i:s'));
+test('pollDefaultExpiry ist Mitternacht Berlin zu Beginn des ersten Tages, in UTC', function () {
+    $now    = new DateTimeImmutable('2027-03-01 12:00:00', new DateTimeZone('UTC'));
+    $winter = pollDefaultExpiry([['date' => '2027-03-26'], ['date' => '2027-03-27']], $now);
+    assertSame('2027-03-25 23:00:00', $winter->format('Y-m-d H:i:s'));
     assertSame('UTC', $winter->getTimezone()->getName());
-    $summer = pollExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]]);
-    assertSame('2027-07-10 22:00:00', $summer->format('Y-m-d H:i:s'));
+    $summer = pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]], $now);
+    assertSame('2027-07-09 22:00:00', $summer->format('Y-m-d H:i:s'));
+    // Unsortiert: der früheste Tag zählt
+    $any = pollDefaultExpiry([['date' => '2027-07-12'], ['date' => '2027-07-10']], $now);
+    assertSame('2027-07-09 22:00:00', $any->format('Y-m-d H:i:s'));
+});
+
+test('pollDefaultExpiry: erster Vorschlag heute -> Beginn bzw. Ende des Tages, sonst null', function () {
+    // 2027-07-10 08:00 Berlin = 06:00 UTC; Mitternacht des Tages ist vorbei
+    $now = new DateTimeImmutable('2027-07-10 06:00:00', new DateTimeZone('UTC'));
+    $timed = pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => '19:00', 'end_time' => null]], $now);
+    assertSame('2027-07-10 17:00:00', $timed->format('Y-m-d H:i:s'));
+    $untimed = pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => null, 'end_time' => null]], $now);
+    assertSame('2027-07-10 22:00:00', $untimed->format('Y-m-d H:i:s'));
+    // Beginn schon vorbei (08:00 Berlin, Vorschlag 07:00)
+    assertSame(null, pollDefaultExpiry([['date' => '2027-07-10', 'start_time' => '07:00', 'end_time' => null]], $now));
+    assertSame(null, pollDefaultExpiry([['date' => '2027-07-09']], $now));
+});
+
+test('pollParseDeadline: Berlin-Ortszeit nach UTC, leer = null, Unsinn = Fehler', function () {
+    assertSame(null, pollParseDeadline(null));
+    assertSame(null, pollParseDeadline(''));
+    assertSame('2027-07-10 16:30:00', pollParseDeadline('2027-07-10 18:30')->format('Y-m-d H:i:s'));
+    assertSame('2027-01-10 17:30:00', pollParseDeadline('2027-01-10T18:30')->format('Y-m-d H:i:s'));
+    foreach (['2027-07-10', '2027-07-10 25:00', '2027-02-30 10:00', 'morgen', 5, []] as $bad) {
+        assertTrue(pollsUThrows(fn() => pollParseDeadline($bad)) !== null, 'ungültig: ' . json_encode($bad));
+    }
+});
+
+test('pollResolveExpiry: Frist gewählt, sonst Standard; Zukunft und Grenze werden geprüft', function () {
+    $now     = new DateTimeImmutable('2027-03-01 12:00:00', new DateTimeZone('UTC'));
+    $options = [['date' => '2027-03-26', 'start_time' => '19:00', 'end_time' => null], ['date' => '2027-03-27']];
+    assertSame('2027-03-25 23:00:00', pollResolveExpiry($options, null, $now)->format('Y-m-d H:i:s'));
+    assertSame('2027-03-10 11:00:00', pollResolveExpiry($options, '2027-03-10 12:00', $now)->format('Y-m-d H:i:s'));
+    // Grenze: genau der Beginn des ersten Vorschlags (19:00 Berlin = 18:00 UTC) geht, eine Minute später nicht
+    assertSame('2027-03-26 18:00:00', pollResolveExpiry($options, '2027-03-26 19:00', $now)->format('Y-m-d H:i:s'));
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry($options, '2027-03-26 19:01', $now)) !== null, 'nach dem ersten Vorschlag');
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry($options, '2027-03-01 13:00', $now)) !== null, 'Vergangenheit');
+    // Erster Vorschlag ohne Uhrzeit: bis Ende dieses Tages
+    $untimed = [['date' => '2027-03-26']];
+    assertSame('2027-03-26 23:00:00', pollResolveExpiry($untimed, '2027-03-27 00:00', $now)->format('Y-m-d H:i:s'));
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry($untimed, '2027-03-27 00:01', $now)) !== null, 'nach dem Tag');
+    // Vergangener erster Vorschlag ohne Frist
+    assertTrue(pollsUThrows(fn() => pollResolveExpiry([['date' => '2020-01-01']], null, $now)) !== null, 'alt');
 });
 
 test('pollNormalizeName faltet Gross-/Kleinschreibung und Leerraum', function () {
@@ -339,4 +382,73 @@ test('pollGroupLabel: Untergruppen-Bezeichnung nur, wenn alle Gruppen Untergrupp
     assertSame('Gruppe', pollGroupLabel([true, false], 'Register'));
     assertSame('Gruppe', pollGroupLabel([false], 'Register'));
     assertSame('Gruppe', pollGroupLabel([], 'Register'));
+});
+
+// ---- Gemeinsame Stimmabgabe (Mitglieder in der Check-in-App) -----------------
+
+test('pollCastVote ersetzt eine Stimme und liefert Zahlen nur bei counts', function () {
+    $world  = pollsUWorld();
+    $pdo    = puDb();
+    $db     = pollsUDatabase();
+    $prefix = $db->table('');
+    $pollId = 0;
+    try {
+        $pdo->prepare("INSERT INTO {$prefix}polls (token, title, mode, visibility, expires_at, status, created_at)
+                       VALUES (?, 'PU Stimme', 'joint', 'counts', ?, 'open', ?)")
+            ->execute([pollNewToken(), gmdate('Y-m-d H:i:s', time() + 86400), gmdate('Y-m-d H:i:s')]);
+        $pollId = (int) $pdo->lastInsertId();
+        $ins = $pdo->prepare("INSERT INTO {$prefix}poll_options (poll_id, option_date, sort_order) VALUES (?, ?, ?)");
+        foreach ([1, 2, 3] as $i) {
+            $ins->execute([$pollId, date('Y-m-d', strtotime("+{$i} month")), $i]);
+        }
+        $pdo->prepare("INSERT INTO {$prefix}poll_groups (poll_id, group_id, group_name) VALUES (?, ?, 'PU')")
+            ->execute([$pollId, $world['group']]);
+
+        $cast = function (array $choices) use ($pdo, $db, $pollId, $world): array {
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare('SELECT * FROM ' . $db->table('polls') . ' WHERE poll_id = ? FOR UPDATE');
+                $stmt->execute([$pollId]);
+                $poll    = $stmt->fetch(PDO::FETCH_ASSOC);
+                $options = pollLoadOptions($pdo, $db, $pollId);
+                $res     = pollCastVote($pdo, $db, $poll, $options, $world['member'], $world['group'], $choices);
+                $pdo->commit();
+
+                return [$res, array_column($options, 'id')];
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
+        };
+
+        [, $ids] = $cast([]);
+        [$first] = $cast([$ids[0], $ids[1]]);
+        assertSame(true, $first['ok']);
+        [$second, ] = $cast([$ids[2]]);
+        assertSame(true, $second['ok']);
+        assertSame([$ids[0] => 0, $ids[1] => 0, $ids[2] => 1], $second['counts'], 'Zahlen nach der Ersetzung');
+
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM {$prefix}poll_votes WHERE poll_id = ? AND member_id = ?");
+        $stmt->execute([$pollId, $world['member']]);
+        assertSame(1, (int) $stmt->fetchColumn(), 'genau eine Stimmzeile');
+        $stmt = $pdo->prepare("SELECT c.option_id FROM {$prefix}poll_vote_choices c
+                               JOIN {$prefix}poll_votes v ON v.vote_id = c.vote_id WHERE v.poll_id = ?");
+        $stmt->execute([$pollId]);
+        assertSame([$ids[2]], array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)), 'Kreuze = zweiter Aufruf');
+
+        $bad = $cast([999999999]);
+        assertSame(false, $bad[0]['ok']);
+        assertSame(400, $bad[0]['status']);
+        assertSame('Bitte prüfe deine Terminauswahl.', $bad[0]['message']);
+
+        $pdo->prepare("UPDATE {$prefix}polls SET visibility = 'none' WHERE poll_id = ?")->execute([$pollId]);
+        [$hidden] = $cast([$ids[0]]);
+        assertSame(true, $hidden['ok']);
+        assertSame(null, $hidden['counts'], 'ohne counts keine Zahlen');
+    } finally {
+        if ($pollId) {
+            $pdo->prepare("DELETE FROM {$prefix}polls WHERE poll_id = ?")->execute([$pollId]);
+        }
+        pollsUDropWorld($world);
+    }
 });
