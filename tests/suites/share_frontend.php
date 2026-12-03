@@ -27,7 +27,7 @@ test('Dashboard: Teilen-Knoepfe und Dialog vorhanden', function () use ($shfRoot
         'WhatsApp-Link mit rel="noopener" fehlt');
 });
 
-test('Teilen-Dialog: kompakte Knoepfe mit Icon und Tooltip', function () use ($shfRoot) {
+test('Teilen-Dialog: kompakte Knoepfe mit Tooltip, ohne Icons', function () use ($shfRoot) {
     $html = (string) sourceCode($shfRoot . '/public/index.html');
     assertTrue((bool) preg_match('/id="shareModal".*?<div class="modal-footer">(.*?)<\/div>/s', $html, $footer), 'Footer fehlt');
     $count = preg_match_all('/<(button|a)\b[^>]*>/', $footer[1], $tags);
@@ -36,7 +36,8 @@ test('Teilen-Dialog: kompakte Knoepfe mit Icon und Tooltip', function () use ($s
         assertTrue(str_contains($tag, 'share-action'), "Klasse share-action fehlt: {$tag}");
         assertTrue((bool) preg_match('/title="[^"]{8,}"/', $tag), "Tooltip fehlt: {$tag}");
     }
-    assertSame(4, preg_match_all('/<span aria-hidden="true">[^<]+<\/span>/', $footer[1]), 'Icon je Knopf, fuer Screenreader verborgen');
+    // Icons auf der Vereinsfarbe wirken unruhig und lassen die Knoepfe umbrechen
+    assertTrue(!str_contains($footer[1], '<span'), 'keine Icons in den Knoepfen');
     $css = (string) sourceCode($shfRoot . '/public/css/components/modals.css');
     assertTrue((bool) preg_match('/\.share-action\s*\{[^}]*min-height:\s*(\d+)px/', $css, $m), 'share-action ohne min-height');
     assertTrue((int) $m[1] < 39, 'kleiner als btn-secondary (39px)');

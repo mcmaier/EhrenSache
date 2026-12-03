@@ -745,7 +745,7 @@
     font-size: 14px;
     resize: vertical;
 }
-/* Kompakte Knoepfe mit Icon; der Tooltip (title) erklaert, was passiert */
+/* Kompakte Knoepfe; der Tooltip (title) erklaert, was passiert */
 .share-action {
     display: inline-flex;
     align-items: center;
