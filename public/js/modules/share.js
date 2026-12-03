@@ -14,8 +14,11 @@
 
 import { showToast } from './ui.js';
 import { registerActions } from './actions.js';
+import { trapFocus } from './utils.js';
 
 let currentText = '';
+// Freigabe des Fokusfangs; null, solange der Dialog zu ist
+let releaseFocusTrap = null;
 
 /**
  * Oeffnet den Dialog mit der Vorschau.
@@ -30,13 +33,29 @@ export function openShareDialog(share) {
     document.getElementById('shareText').value = share.text;
     document.getElementById('shareWhatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(share.text);
     document.getElementById('shareNativeButton').hidden = typeof navigator.share !== 'function';
-    document.getElementById('shareModal').classList.add('active');
+    const modal = document.getElementById('shareModal');
+    modal.classList.add('active');
     document.addEventListener('keydown', onKey);
+
+    // Tab bleibt im Dialog; der Fokus startet auf der haeufigsten Aktion,
+    // nicht auf dem Schliessen-Kreuz, das trapFocus als erstes faende.
+    releaseFocusTrap?.(false);
+    releaseFocusTrap = trapFocus(modal.querySelector('.modal-content'), closeShareDialog);
+    modal.querySelector('[data-action="share-copy"]').focus();
 }
 
 function closeShareDialog() {
+    // Escape erreicht den Fang und den Hoerer auf document -- der zweite
+    // Aufruf findet den Dialog schon geschlossen.
+    if (!releaseFocusTrap) {
+        return;
+    }
     document.getElementById('shareModal').classList.remove('active');
     document.removeEventListener('keydown', onKey);
+    const release = releaseFocusTrap;
+    releaseFocusTrap = null;
+    // Zurueck auf den Knopf, der den Dialog geoeffnet hat
+    release();
 }
 
 function onKey(e) {

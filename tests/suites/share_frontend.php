@@ -64,6 +64,18 @@ test('share.js: navigator.share mit text, wa.me kodiert, AbortError still, nicht
     assertTrue(!str_contains($js, 'window.'), 'nichts auf window');
 });
 
+test('share.js: Fokus in den Dialog (Kopieren), gefangen, beim Schliessen zurueck', function () use ($shfRoot) {
+    $js = (string) sourceCode($shfRoot . '/public/js/modules/share.js');
+    assertTrue((bool) preg_match("/import \{[^}]*\btrapFocus\b[^}]*\} from '\.\/utils\.js'/", $js), 'trapFocus aus utils.js fehlt');
+    assertTrue((bool) preg_match('/function openShareDialog\(.*?trapFocus\(.*?data-action="share-copy".*?\.focus\(\)/s', $js),
+        'openShareDialog muss den Fang setzen und danach Kopieren fokussieren');
+    assertTrue((bool) preg_match('/function closeShareDialog\(\)\s*\{(.*?)\n\}/s', $js, $close), 'closeShareDialog fehlt');
+    // Freigabe ohne Argument = Fokus zurueck (trapFocus: returnFocus = true)
+    assertTrue((bool) preg_match('/\brelease\w*\(\);/', $close[1]), 'Schliessen gibt den Fokus nicht zurueck');
+    // Escape erreicht Fang und document-Hoerer: zweimal schliessen darf nichts doppelt tun
+    assertTrue((bool) preg_match('/if \(!releaseFocus\w*\)\s*\{?\s*return/', $close[1]), 'Schliessen ist nicht idempotent');
+});
+
 test('polls.js und responses.js reichen nur share weiter', function () use ($shfRoot) {
     foreach (['polls.js', 'responses.js'] as $file) {
         $js = (string) sourceCode($shfRoot . '/public/js/modules/' . $file);
