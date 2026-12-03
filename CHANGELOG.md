@@ -9,6 +9,16 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Behoben
+
+- **Abstimmung: Tastaturfokus bleibt beim Wechsel der Gliederung.** In der Auswertung sprang der
+  Fokus beim Umschalten zwischen Alphabetisch, Gruppe und Register an den Seitenanfang; er bleibt
+  jetzt auf dem gewählten Knopf.
+- **Entwicklungswerkzeug: Klickdurchgang löst keine datenändernden Aktionen mehr aus.** Die
+  Sperrliste in `tests/browser/click-through.mjs` erfasste Aktionen mit Bereichspräfix nicht
+  (Abstimmungen, Kalender-Abo). `tests/suites/actions_frontend.php` meldet neue Lücken. Betrifft
+  nicht das Installationspaket.
+
 ## [1.25.0] – 2026-12-03
 
 ### Neu

@@ -274,3 +274,33 @@ test('registerActions-Schluessel sind Literale in einfachen Anfuehrungszeichen',
     }
     assertTrue($bad === [], "registerActions-Eintrag in nicht pruefbarer Form:\n  " . implode("\n  ", $bad));
 });
+
+test('Klickdurchgang: jede datenändernde Aktion steht in der Sperrliste SKIP', function () use ($acRoot) {
+    $script = (string) sourceCode($acRoot . '/tests/browser/click-through.mjs');
+    assertTrue(preg_match('/^const SKIP = \/(.*)\/;/m', $script, $m) === 1, 'SKIP nicht gefunden');
+    $skip = '/' . $m[1] . '/';
+
+    $names = [];
+    foreach (acFiles($acRoot) as $file) {
+        if (str_ends_with($file, '.js')
+            && preg_match_all('/^registerActions\(\{\R(.*?)^\}\);/ms', (string) sourceCode($file), $blocks)) {
+            foreach ($blocks[1] as $block) {
+                preg_match_all("/^\s+'([^']+)':/m", $block, $keys);
+                $names = array_merge($names, $keys[1]);
+            }
+        }
+    }
+    assertTrue(count($names) > 50, 'zu wenige Aktionen gelesen');
+
+    // Verb irgendwo im Namen; „open-…“ öffnet nur einen Dialog, „prevent-submit“ unterdrückt nur.
+    $mutating = '/(?<!open-)(?<!prevent-)\b(?:delete|save|submit|create|renew|approve|reject|regenerate|execute|perform|send|withdraw)\b/';
+    $missing = array_values(array_filter($names, static fn(string $n): bool =>
+        preg_match($mutating, $n) === 1 && preg_match($skip, $n) !== 1));
+    assertSame([], $missing, 'Der Klickdurchgang würde diese Aktionen auslösen: ' . implode(', ', $missing));
+    foreach (['polls-save', 'polls-delete', 'polls-submit-close', 'polls-create-type', 'calendar-feed-end'] as $name) {
+        assertTrue(preg_match($skip, $name) === 1, "{$name} nicht gesperrt");
+    }
+    foreach (['polls-open-results', 'polls-toggle-section', 'polls-set-grouping', 'set-attendance-grouping'] as $name) {
+        assertTrue(preg_match($skip, $name) !== 1, "{$name} fälschlich gesperrt");
+    }
+});

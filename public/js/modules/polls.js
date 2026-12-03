@@ -502,7 +502,7 @@ function setResultsGrouping(stage) {
     }
     groupingStore(GROUPING_KEY_POLLS, stage);
     expandedSections.clear();    // Schluessel gelten je Gliederungsstufe
-    renderResults();
+    rerenderKeepingFocus(`[data-action="polls-set-grouping"][data-value="${CSS.escape(stage)}"]`);
 }
 
 function copyLink() {

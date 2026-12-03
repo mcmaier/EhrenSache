@@ -45,7 +45,9 @@ const onlySection = (process.argv.find(a => a.startsWith('--section=')) || '').s
 
 // Veraendert Daten, laedt herunter, druckt, greift nach aussen oder in die
 // Zwischenablage -- hier nie ausloesen.
-const SKIP = /^(delete-|save-|execute-|perform-|regenerate-|generate-|quick-|approve-|reject-|send-|set-member-|set-own-|withdraw-|create-|analyze-|export-|download-|print-|check-for-|copy-|remove-membership|add-membership|toggle-responses-lock|import-logs-delete|app-reset-reload|auth-reload)/;
+// Das Verb darf hinter dem Bereichspraefix stehen (polls-save, calendar-feed-end). Neue
+// datenaendernde Aktionen meldet tests/suites/actions_frontend.php.
+const SKIP = /^(?:polls-|calendar-feed-)?(?:(?:delete|save|submit|execute|perform|regenerate|generate|quick|approve|reject|send|withdraw|create|renew|end|hide-declined|analyze|export|download|print|check-for|copy)(?:-|$)|set-member-|set-own-|remove-membership|add-membership|toggle-responses-lock|import-logs-delete|app-reset-reload|auth-reload)/;
 // Bewusst NICHT in SKIP: calendar-new-appointment (oeffnet nur den Neu-Dialog, gespeichert
 // wird erst ueber save-appointment) und set-attendance-grouping (nur Ansichtsgruppierung).
 // quick-create-* legt Anwesenheitssaetze an und faellt unter "quick-".
