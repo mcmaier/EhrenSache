@@ -53,8 +53,9 @@ const SKIP = /^(?:polls-|calendar-feed-)?(?:(?:delete|save|submit|execute|perfor
 // quick-create-* legt Anwesenheitssaetze an und faellt unter "quick-".
 
 // Aktionen, die beim Durchgang ans Ende gehoeren, sonst schliessen sie den
-// Dialog vor dessen uebrigen Knoepfen.
-const CLOSING = /^(close|cancel|hide|dismiss)-/;
+// Dialog vor dessen uebrigen Knoepfen. „Zurueck“ verlaesst eine Unterseite (Auswertung
+// der Abstimmung) und gehoert deshalb ebenfalls dazu.
+const CLOSING = /^(?:close|cancel|hide|dismiss)-|^polls-back$|^back-to-appointments$/;
 
 // Alle registerActions({ ... })-Namen aus public/js (gleiche Form wie
 // tests/suites/actions_frontend.php: Block ab Spalte 0, ein 'name': je Zeile).
