@@ -571,8 +571,9 @@ in einen neuen Kanal, und es wirkt in jeder Installation sofort.
 - `navigator.share()` in Check-in-App und Dashboard öffnet das Teilen-Menü des Geräts. Damit ist
   WhatsApp ein Ziel unter vielen, neben Signal, Threema und Telegram — kein Messenger wird
   bevorzugt, was für datenschutzbewusste Vereine zählt.
-- Ersatz am Desktop: `https://wa.me/?text=…` und „Text kopieren“ (`navigator.clipboard`, wie
-  heute schon in `polls.js` und `calendar_feed.js`).
+- Ersatz am Desktop: „Text kopieren“ (`navigator.clipboard`, wie heute schon in `polls.js` und
+  `calendar_feed.js`). Ein Knopf „In WhatsApp öffnen“ über `wa.me` war gebaut und ist am
+  2026-12-04 wieder entfallen: Er sparte nur das Einfügen und bevorzugte einen Messenger.
 - Den Text baut das Backend, damit Zahlen und Formulierung in Dashboard und PWA gleich sind
   (Leitplanke „Die Fachlogik liegt im Backend“). Frontend nur über `data-action`, CSP bleibt.
 

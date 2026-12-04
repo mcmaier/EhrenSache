@@ -9,8 +9,9 @@
 
 // Teilen in Messenger (FI-28): Vorschau-Dialog fuer einen fertigen Text samt
 // Link, den das Backend im Feld `share` liefert. Der Server verschickt nichts;
-// ein Mensch postet den Text ueber das Teilen-Menue, die Zwischenablage oder
-// WhatsApp. Spec docs/superpowers/specs/2026-12-03-fi-28-teilen-in-messenger-design.md, 4.3.
+// ein Mensch postet den Text ueber das Teilen-Menue oder die Zwischenablage.
+// Bewusst kein Knopf fuer einen bestimmten Messenger (Spec 4.3, Nachtrag 2026-12-04).
+// Spec docs/superpowers/specs/2026-12-03-fi-28-teilen-in-messenger-design.md, 4.3.
 
 import { showToast } from './ui.js';
 import { registerActions } from './actions.js';
@@ -31,7 +32,6 @@ export function openShareDialog(share) {
     }
     currentText = share.text;
     document.getElementById('shareText').value = share.text;
-    document.getElementById('shareWhatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(share.text);
     document.getElementById('shareNativeButton').hidden = typeof navigator.share !== 'function';
     const modal = document.getElementById('shareModal');
     modal.classList.add('active');

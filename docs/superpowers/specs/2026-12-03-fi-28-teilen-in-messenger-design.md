@@ -112,13 +112,17 @@ im Dashboard angelegt werden; Termin-Hinweise auch vom Handy aus der Check-in-Ap
 ### 4.3 Der Knopf
 
 - **Check-in-App (Handy):** `navigator.share({ text })` direkt beim Tippen. Gibt es
-  `navigator.share` nicht: Text in die Zwischenablage, Hinweis „Text kopiert“. Abbruch durch den
-  Nutzer (`AbortError`) bleibt stumm.
+  `navigator.share` nicht oder scheitert es (Nachtrag 2026-12-03): Text in die Zwischenablage,
+  Hinweis „Text kopiert“. Abbruch durch den Nutzer (`AbortError`) bleibt stumm.
 - **Dashboard (Rechner):** Der Knopf öffnet einen kleinen Dialog mit dem Text zur Ansicht
-  (nur lesend) und drei Knöpfen: „Teilen …“ (nur wenn `navigator.share` vorhanden),
-  „Kopieren“, „In WhatsApp öffnen“ (`https://wa.me/?text=<kodiert>`, neues Fenster mit
-  `rel="noopener"`). Grund: Am Rechner ist das Teilen-Menü uneinheitlich, und der Manager sieht vor
+  (nur lesend) und den Knöpfen „Teilen“ (nur wenn `navigator.share` vorhanden), „Kopieren“ und
+  „Schließen“. Grund: Am Rechner ist das Teilen-Menü uneinheitlich, und der Manager sieht vor
   dem Posten, was rausgeht.
+- **Kein Knopf für einen bestimmten Messenger** (Nachtrag 2026-12-04; ursprünglich stand hier
+  „In WhatsApp öffnen“ über `wa.me`). Am Handy zeigt das Teilen-Menü jede installierte App,
+  WhatsApp ebenso wie Signal oder Threema; am Rechner fügt man den kopierten Text in WhatsApp Web
+  oder die Desktop-App ein. Ein eigener WhatsApp-Knopf sparte nur diesen einen Schritt und
+  schreckt Vereine ab, die bewusst kein WhatsApp nutzen.
 - Der Link steht **im Text**, nicht im Feld `url` von `navigator.share()` — einige Messenger
   verwerfen sonst den einen oder anderen Teil.
 
@@ -154,7 +158,7 @@ Links werden mit `BASE_URL` gebaut, wie der Kalender-Feed (`calendar.php`). Ein 
   `responsesStaffing()` aus den `members` samt Untergruppen, die dort für Verwalter ohnehin
   geladen werden.
 - `polls.php`: Detailantwort hängt `share` an.
-- **Dashboard:** neues Modul `public/js/modules/share.js` (Dialog, Zwischenablage, `wa.me`),
+- **Dashboard:** neues Modul `public/js/modules/share.js` (Dialog, Zwischenablage),
   Aktionen über `registerActions()` / `data-action`; Knöpfe in `polls.js`/`index.html` und
   `responses.js`/`index.html`. Kein Inline-Handler (CSP).
 - **Check-in-App:** Knopf in `managerActionsHtml()`, Behandlung im vorhandenen Klick-Verteiler

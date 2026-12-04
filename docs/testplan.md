@@ -1696,7 +1696,7 @@ Spec `docs/superpowers/specs/2026-12-03-fi-28-teilen-in-messenger-design.md`. Au
 | SHR-1 | Als Manager eine offene Abstimmung auswerten, „Teilen …“ neben „Kopieren“ | Dialog „Text für die Gruppe“: Titel, „Bitte bis … abstimmen:“, öffentlicher Link |
 | SHR-2 | Abstimmung mit Standardfrist (00:00 am Tag des ersten Vorschlags) teilen | „bis einschließlich <Vortag>“ ohne Uhrzeit; Frist mit anderer Uhrzeit erscheint wörtlich |
 | SHR-3 | Beendete oder abgeschlossene Abstimmung öffnen | Kein Linkkasten, kein „Teilen …“ |
-| SHR-4 | Im Dialog „Kopieren“, „In WhatsApp öffnen“, Escape | Hinweis „Text kopiert“; WhatsApp (Web) öffnet mit dem Text; Escape schließt |
+| SHR-4 | Im Dialog „Kopieren“, dann Text in WhatsApp Web einfügen; Escape | Hinweis „Text kopiert“; der eingefügte Text samt Link stimmt; Escape schließt, Fokus zurück auf „Teilen …“; kein Knopf für einen bestimmten Messenger |
 | SHR-5 | Als Manager die Rückmeldungen eines kommenden Termins mit Registern öffnen, „Teilen …“ | Zahlenzeile, Block „Besetzung:“ je Register („Zusagen von Erwarteten“), Rückmelde-Link; **kein Name** |
 | SHR-6 | Rückmeldungen eines begonnenen Termins bzw. als Mitglied öffnen | Kein „Teilen …“ |
 | SHR-7 | Check-in-App am Handy als Manager, Termin aufklappen, „Teilen“ | Teilen-Menü des Geräts mit dem Text; WhatsApp-Gruppe wählen, Text samt Link steht im Eingabefeld |

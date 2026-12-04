@@ -13,8 +13,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 - **Teilen in Messenger (FI-28).** Admin und Manager teilen eine offene Abstimmung und den
   Rückmeldestand eines kommenden Termins als fertigen Text samt Link: im Dashboard über
-  „Teilen …“ in der Auswertung der Abstimmung bzw. im Rückmeldedialog (Vorschau mit „Kopieren“,
-  „WhatsApp“ und, wo das Gerät ein Teilen-Menü hat, „Teilen“; per Tastatur bedienbar), in der
+  „Teilen …“ in der Auswertung der Abstimmung bzw. im Rückmeldedialog (Vorschau mit „Kopieren“
+  und, wo das Gerät ein Teilen-Menü hat, „Teilen“; per Tastatur bedienbar), in der
   Check-in-App über „Teilen“ auf der Terminkarte (Teilen-Menü des Geräts; fehlt es oder scheitert
   es, landet der Text in der Zwischenablage). Der Termintext nennt Zusagen, Unsicher, Absagen und
   Offen sowie die Besetzung je Register, **nie Namen**; der Link führt in die Check-in-App bzw.
