@@ -24,6 +24,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../lib/cleanup.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -149,10 +150,19 @@ test('checkin_tolerance_hours steuert die Dublettenpruefung der Termine', functi
  */
 function ciCheckin(array $body): array
 {
-    return apiRequest('POST', 'auto_checkin', [
+    $res = apiRequest('POST', 'auto_checkin', [
         'token' => apiToken('admin'),
         'body'  => $body + ['member_id' => apiMemberId('user')],
     ]);
+    // Vor jeder Zusicherung vormerken: Ein vom Check-in angelegter Termin von
+    // heute hat die Standardart und traefe liegengeblieben jeden spaeteren
+    // Check-in im Fenster. Nur bei 'created' -- ein getroffener Termin gehoert
+    // nicht der Suite, der Aufraeumtest wuerde ihn sonst mitloeschen.
+    if (($res['body']['appointment_action'] ?? null) === 'created') {
+        ciTrack('appointment', (int) ($res['body']['appointment_id'] ?? 0));
+    }
+
+    return $res;
 }
 
 /** Terminart, die an eine Gruppe gebunden ist, in der die Rolle user NICHT ist. */
@@ -259,8 +269,6 @@ test('Automatik an: Check-in ohne passenden Termin legt einen Termin an', functi
         assertSame(201, $res['status'], 'Mit Automatik muss der Check-in gelingen');
         assertSame('created', $res['body']['appointment_action'] ?? null,
             'Die Antwort muss melden, dass ein Termin angelegt wurde');
-
-        ciTrack('appointment', (int) ($res['body']['appointment_id'] ?? 0));
     });
 });
 
@@ -335,7 +343,7 @@ test('Automatisch erzeugter Termin traegt is_auto_created', function () {
         $res = ciCheckin(['arrival_time' => date('Y-m-d') . ' 09:26:29']);
         assertSame(201, $res['status'], 'Check-in mit Automatik muss gelingen');
 
-        $id = ciTrack('appointment', (int) $res['body']['appointment_id']);
+        $id  = (int) ($res['body']['appointment_id'] ?? 0);
         $apt = apiRequest('GET', 'appointments', [
             'token' => apiToken('admin'),
             'query' => ['id' => $id],
@@ -473,13 +481,13 @@ test('Gewaehlter Termin innerhalb der Toleranz wird weiterhin uebernommen', func
 test('Aufraeumen: die Suite entfernt alles, was sie angelegt hat', function () {
     $token = apiToken('admin');
 
-    foreach (['appointment' => 'appointments',
-              'appointment_type' => 'appointment_types',
-              'group' => 'member_groups'] as $kind => $resource) {
-        foreach (ciCreated($kind) as $id) {
-            apiRequest('DELETE', $resource, ['token' => $token, 'query' => ['id' => $id]]);
-        }
-    }
+    // Jeder Satz fuer sich: Ein gescheiterter Loeschaufruf haelt die folgenden
+    // nicht auf und wird am Ende gemeldet statt still uebergangen.
+    cleanupAll(
+        cleanupDeleteEach('appointments', ciCreated('appointment')),
+        cleanupDeleteEach('appointment_types', ciCreated('appointment_type')),
+        cleanupDeleteEach('member_groups', ciCreated('group')),
+    );
 
     // Stichprobe: der erste angelegte Termin ist fort.
     $appointments = ciCreated('appointment');

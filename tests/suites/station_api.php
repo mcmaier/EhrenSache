@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../lib/cleanup.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -681,6 +682,11 @@ function stationAppointment(): array
         'body'  => ['title' => 'Kiosk-Testtermin', 'type_id' => $typeId,
                     'date' => date('Y-m-d'), 'start_time' => date('H:i:s')],
     ]);
+    if ($res['status'] !== 201) {
+        // Ohne Termin setzt niemand stationAppointmentBuilt() -- die Terminart
+        // bliebe sonst ohne Besitzer liegen.
+        cleanupDelete('appointment_types', $typeId);
+    }
     assertStatus(201, $res, 'Termin konnte nicht angelegt werden');
 
     stationAppointmentBuilt(true);
@@ -1325,11 +1331,29 @@ test('station: totp_location bleibt an station abgewiesen (OI-101)', function ()
 /** POST auto_checkin mit dem Terminal-Token; $extra geht zusaetzlich in den Body. */
 function terminalCheckin(string $nummer, ?string $arrival = null, array $extra = []): array
 {
-    return apiRequest('POST', 'auto_checkin', [
+    $res = apiRequest('POST', 'auto_checkin', [
         'token' => authDeviceToken(),
         'body'  => ['member_number' => $nummer, 'arrival_time' => $arrival ?? date('Y-m-d H:i:s'),
                     'source_device' => 'device_auth'] + $extra,
     ]);
+    // Trifft der Check-in den Kiosk-Testtermin nicht, legt auto_checkin einen
+    // Termin der Standardart an -- heute, fuer jedes Mitglied im Fenster.
+    if (($res['body']['appointment_action'] ?? null) === 'created') {
+        terminalAutoAppointments((int) ($res['body']['appointment_id'] ?? 0));
+    }
+
+    return $res;
+}
+
+/** Vom Terminal-Check-in selbst angelegte Termine, fuer das Aufraeumen. */
+function terminalAutoAppointments(int $add = 0): array
+{
+    static $ids = [];
+    if ($add > 0) {
+        $ids[] = $add;
+    }
+
+    return $ids;
 }
 
 test('auto_checkin: Terminal schreibt seinen Geraetenamen als Ort (OI-102)', function () {
@@ -1464,47 +1488,41 @@ test('members: Geraet sieht kein Mitglied mit active = 0', function () {
 // Spaetere Tasks fuegen ihre Tests VOR diesem Block ein.
 
 test('station: Aufraeumen — Kiosk loeschen', function () {
-    if (stationSessionId() !== null) {
-        assertStatus(200, apiRequest('DELETE', 'work_sessions', ['token' => apiToken('admin'),
-                                                                 'query' => ['id' => stationSessionId()]]));
-    }
-
+    // Jeder Schritt laeuft, auch wenn ein frueherer scheitert; gemeldet wird
+    // gesammelt am Ende. Als Kette von assertStatus() brach der erste rote
+    // Schritt alles Folgende ab -- am 2026-09-28 blieben so Kiosk, Terminal,
+    // Testmitglied, Gruppe und der Kiosk-Testtermin liegen. Der Termin ist
+    // gruppenfrei, auto_checkin trifft ihn fuer jedes Mitglied im
+    // Toleranzfenster; deshalb kommen die Termine zuerst.
+    //
     // T4: nur aufraeumen, was dieser Lauf tatsaechlich angelegt hat — ein
     // blinder Aufruf von stationWorkFixture()/stationAppointment() wuerde
     // an dieser Stelle sonst selbst noch etwas anlegen, nur um es sofort
     // wieder zu loeschen.
-    if (stationWorkFixtureBuilt()) {
-        $fx = stationWorkFixture();
-        assertStatus(200, apiRequest('DELETE', 'activity_types', ['token' => apiToken('admin'),
-                                                                  'query' => ['id' => $fx['activity_id']]]));
-        assertStatus(200, apiRequest('DELETE', 'member_groups', ['token' => apiToken('admin'),
-                                                                 'query' => ['id' => $fx['group_id']]]));
-    }
+    $steps = [cleanupDeleteEach('appointments', terminalAutoAppointments())];
 
     if (stationAppointmentBuilt()) {
-        $apt = stationAppointment();
-        assertStatus(200, apiRequest('DELETE', 'appointments', ['token' => apiToken('admin'),
-                                                                'query' => ['id' => $apt['appointment_id']]]));
-        assertStatus(200, apiRequest('DELETE', 'appointment_types', ['token' => apiToken('admin'),
-                                                                     'query' => ['id' => $apt['type_id']]]));
+        $steps[] = static fn () => cleanupDelete('appointments', stationAppointment()['appointment_id']);
+        $steps[] = static fn () => cleanupDelete('appointment_types', stationAppointment()['type_id']);
     }
 
-    $m = apiRequest('DELETE', 'members', [
-        'token' => apiToken('admin'),
-        'query' => ['id' => stationMember()['member_id']],
-    ]);
-    assertStatus(200, $m, 'Testmitglied konnte nicht geloescht werden');
+    if (stationSessionId() !== null) {
+        $steps[] = static fn () => cleanupDelete('work_sessions', stationSessionId());
+    }
+
+    if (stationWorkFixtureBuilt()) {
+        $steps[] = static fn () => cleanupDelete('activity_types', stationWorkFixture()['activity_id']);
+        $steps[] = static fn () => cleanupDelete('member_groups', stationWorkFixture()['group_id']);
+    }
+
+    $steps[] = static fn () => cleanupDelete('members', stationMember()['member_id']);
 
     if (authDeviceBuilt()) {
-        assertStatus(200, apiRequest('DELETE', 'users', [
-            'token' => apiToken('admin'),
-            'query' => ['id' => authDevice()['user_id']],
-        ]), 'Test-Terminal konnte nicht geloescht werden');
+        $steps[] = static fn () => cleanupDelete('users', authDevice()['user_id']);
     }
 
-    $res = apiRequest('DELETE', 'users', [
-        'token' => apiToken('admin'),
-        'query' => ['id' => kioskDevice()['user_id']],
-    ]);
-    assertStatus(200, $res, 'Test-Kiosk konnte nicht geloescht werden');
+    $steps[] = static fn () => cleanupDelete('users', kioskDevice()['user_id']);
+
+    cleanupAll(...$steps);
+    assertTrue(true, 'Aufraeumen durchgelaufen');
 });

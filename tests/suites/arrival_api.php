@@ -22,6 +22,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/api.php';
+require_once __DIR__ . '/../lib/cleanup.php';
 
 if (!extension_loaded('curl')) {
     return;
@@ -227,26 +228,32 @@ test('DELETE appointments: unbekannte oder bereits geloeschte id liefert 404, ke
     $token = apiToken('admin');
     $aptId = arrTempAppointment($token, '2031-03-08');
 
-    // Eine erfundene ID trifft nichts.
-    assertStatus(404, apiRequest('DELETE', 'appointments', [
-        'token' => $token,
-        'query' => ['id' => 999999],
-    ]), 'Erfundene id muss 404 liefern, nicht 200');
+    try {
+        // Eine erfundene ID trifft nichts.
+        assertStatus(404, apiRequest('DELETE', 'appointments', [
+            'token' => $token,
+            'query' => ['id' => 999999],
+        ]), 'Erfundene id muss 404 liefern, nicht 200');
 
-    // Ein echter Termin: einmal loeschen klappt (200), ein zweites Mal auf
-    // dieselbe id trifft nichts mehr (404).
-    assertStatus(200, apiRequest('DELETE', 'appointments', [
-        'token' => $token,
-        'query' => ['id' => $aptId],
-    ]), 'Der erste Loeschversuch auf einen bestehenden Termin muss 200 liefern');
+        // Ein echter Termin: einmal loeschen klappt (200), ein zweites Mal auf
+        // dieselbe id trifft nichts mehr (404).
+        assertStatus(200, apiRequest('DELETE', 'appointments', [
+            'token' => $token,
+            'query' => ['id' => $aptId],
+        ]), 'Der erste Loeschversuch auf einen bestehenden Termin muss 200 liefern');
 
-    assertStatus(404, apiRequest('DELETE', 'appointments', [
-        'token' => $token,
-        'query' => ['id' => $aptId],
-    ]), 'Derselbe Termin ist jetzt weg -- ein zweiter Loeschversuch muss 404 liefern');
+        assertStatus(404, apiRequest('DELETE', 'appointments', [
+            'token' => $token,
+            'query' => ['id' => $aptId],
+        ]), 'Derselbe Termin ist jetzt weg -- ein zweiter Loeschversuch muss 404 liefern');
 
-    $nachher = apiRequest('GET', 'appointments', ['token' => $token, 'query' => ['id' => $aptId]]);
-    assertStatus(404, $nachher, 'Der Termin darf nach beiden Versuchen nicht mehr existieren');
+        $nachher = apiRequest('GET', 'appointments', ['token' => $token, 'query' => ['id' => $aptId]]);
+        assertStatus(404, $nachher, 'Der Termin darf nach beiden Versuchen nicht mehr existieren');
+    } finally {
+        // Nach einem gruenen Lauf ohne Wirkung (404), nach einem roten der
+        // einzige Weg, den Termin wieder loszuwerden.
+        cleanupDelete('appointments', $aptId);
+    }
 });
 
 test('Die Jahresliste kennt kein Jahr ohne Termin', function () {
@@ -463,19 +470,21 @@ test('Zeitantrag nach Beginn: nur fuer eine Ankunft, die schon war (OI-82)', fun
     $suffix  = uniqid();
     $groupId = (int) (apiRequest('POST', 'member_groups', ['token' => $token,
         'body' => ['group_name' => "ARR {$suffix}"]])['body']['id'] ?? 0);
-    $typeRes = apiRequest('POST', 'appointment_types', ['token' => $token, 'body' => [
-        'type_name' => "ARR {$suffix}", 'is_default' => 0, 'color' => '#667eea', 'group_ids' => [$groupId]]]);
-    assertStatus(201, $typeRes, 'Eigene Terminart fuer den Test');
-    $typeId = (int) $typeRes['body']['id'];
-
-    $start = new DateTimeImmutable('-10 minutes');
-    $aptRes = apiRequest('POST', 'appointments', ['token' => $token, 'body' => [
-        'title' => 'Ankunftszeit-Test', 'date' => $start->format('Y-m-d'),
-        'start_time' => $start->format('H:i:00'), 'type_id' => $typeId]]);
-    assertStatus(201, $aptRes, 'Testtermin konnte nicht angelegt werden');
-    $aptId = (int) $aptRes['body']['id'];
+    $typeId  = $aptId = 0;
 
     try {
+        $typeRes = apiRequest('POST', 'appointment_types', ['token' => $token, 'body' => [
+            'type_name' => "ARR {$suffix}", 'is_default' => 0, 'color' => '#667eea', 'group_ids' => [$groupId]]]);
+        assertStatus(201, $typeRes, 'Eigene Terminart fuer den Test');
+        $typeId = (int) $typeRes['body']['id'];
+
+        $start = new DateTimeImmutable('-10 minutes');
+        $aptRes = apiRequest('POST', 'appointments', ['token' => $token, 'body' => [
+            'title' => 'Ankunftszeit-Test', 'date' => $start->format('Y-m-d'),
+            'start_time' => $start->format('H:i:00'), 'type_id' => $typeId]]);
+        assertStatus(201, $aptRes, 'Testtermin konnte nicht angelegt werden');
+        $aptId = (int) $aptRes['body']['id'];
+
         $jetztOderFrueher = arrTimeCorrection($token, $memberId, $aptId, $start->format('Y-m-d H:i:00'));
         assertStatus(201, $jetztOderFrueher, 'Die Ankunft zum Terminbeginn liegt in der Vergangenheit');
 
@@ -489,9 +498,14 @@ test('Zeitantrag nach Beginn: nur fuer eine Ankunft, die schon war (OI-82)', fun
             assertStatus(400, $res, 'Auch ein PUT darf die Wunschzeit nicht in die Zukunft legen');
         }
     } finally {
-        arrDropAppointment($token, $aptId);
-        apiRequest('DELETE', 'appointment_types', ['token' => $token, 'query' => ['id' => $typeId]]);
-        apiRequest('DELETE', 'member_groups', ['token' => $token, 'query' => ['id' => $groupId]]);
+        // Termin vor Terminart: Ohne Art (ON DELETE SET NULL) traefe ein
+        // liegengebliebener Termin von heute jeden Check-in im Fenster.
+        // cleanupDelete() ueberspringt eine id 0 (nie angelegt).
+        cleanupAll(
+            static fn () => cleanupDelete('appointments', $aptId),
+            static fn () => cleanupDelete('appointment_types', $typeId),
+            static fn () => cleanupDelete('member_groups', $groupId),
+        );
     }
 });
 
