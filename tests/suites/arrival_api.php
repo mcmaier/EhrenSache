@@ -475,15 +475,17 @@ test('Zeitantrag nach Beginn: nur fuer eine Ankunft, die schon war (OI-82)', fun
     try {
         $typeRes = apiRequest('POST', 'appointment_types', ['token' => $token, 'body' => [
             'type_name' => "ARR {$suffix}", 'is_default' => 0, 'color' => '#667eea', 'group_ids' => [$groupId]]]);
+        // Die id vor der Zusicherung merken: Was angelegt ist, raeumt das
+        // finally ab, auch wenn die Zusicherung danach rot wird.
+        $typeId = (int) ($typeRes['body']['id'] ?? 0);
         assertStatus(201, $typeRes, 'Eigene Terminart fuer den Test');
-        $typeId = (int) $typeRes['body']['id'];
 
         $start = new DateTimeImmutable('-10 minutes');
         $aptRes = apiRequest('POST', 'appointments', ['token' => $token, 'body' => [
             'title' => 'Ankunftszeit-Test', 'date' => $start->format('Y-m-d'),
             'start_time' => $start->format('H:i:00'), 'type_id' => $typeId]]);
+        $aptId = (int) ($aptRes['body']['id'] ?? 0);
         assertStatus(201, $aptRes, 'Testtermin konnte nicht angelegt werden');
-        $aptId = (int) $aptRes['body']['id'];
 
         $jetztOderFrueher = arrTimeCorrection($token, $memberId, $aptId, $start->format('Y-m-d H:i:00'));
         assertStatus(201, $jetztOderFrueher, 'Die Ankunft zum Terminbeginn liegt in der Vergangenheit');
