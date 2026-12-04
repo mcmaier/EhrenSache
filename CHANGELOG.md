@@ -9,6 +9,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.26.0] – 2026-12-04
+
 ### Neu
 
 - **Teilen in Messenger (FI-28).** Admin und Manager teilen eine offene Abstimmung und den
