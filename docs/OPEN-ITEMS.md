@@ -1574,6 +1574,30 @@ Die Umstellungsfunktion ist durch `tests/suites/group_history_migrate_db.php` ab
 
 ---
 
+### OI-132 · `cleanupDelete()` hält eine vertippte Ressource für schon gelöscht
+**Priorität:** niedrig · aufgenommen am 2026-12-04 (bei der Übertragung von `699ad62`, Commits
+`6ed0d56` und `ef3cb2b`)
+
+`cleanupDelete()` in `tests/lib/cleanup.php` wertet HTTP 404 als Erfolg — gedacht für einen Satz,
+der schon weg ist. `api.php` antwortet aber auch auf eine **unbekannte Ressource** mit 404
+(`default:` im Router, „Endpoint not found“). Ein Tippfehler im Ressourcennamen eines
+Aufräumschritts bleibt deshalb grün, und der Satz bleibt liegen. Nachgewiesen per Mutationsprobe:
+`cleanupDelete('member_groupsX', …)` in `arrival_api.php` — Suite 13/13 grün, eine Testgruppe in
+der Datenbank. Eine abgeschaltete Funktion ist nicht betroffen, `requireFeature()` antwortet mit 403.
+
+Betroffen ist jede Suite, die `cleanupDelete()`/`cleanupDeleteEach()` nutzt (derzeit
+`appointment_series_api`, `appointment_types_groups_api`, `arrival_api`, `checkin_appointment`,
+`record_scope_api`, `report_api`, `station_api`, `subgroup_parent_api`). Heute steht in keiner ein
+falscher Name; die Lücke trifft erst den nächsten Tippfehler.
+
+**Vorschlag:** 404 nur als Erfolg werten, wenn die Antwort nicht die Router-Meldung trägt
+(`resource` im Body bzw. `message` „Endpoint not found“), oder die Ressource gegen eine feste Liste
+prüfen. Danach dieselbe Mutationsprobe: rot, mit Hinweis auf den Namen.
+
+**Nicht sicherheitsrelevant** (nur Testcode).
+
+---
+
 ## Sicherheit
 
 > **Was hier stehen darf.** Dieser Abschnitt ist öffentlich. Aufgenommen werden nur
